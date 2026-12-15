@@ -8,14 +8,17 @@ import {
   Upload,
   UserSquare2,
 } from 'lucide-react';
+import { CompletionBadge } from '../components/CompletionBadge';
+import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
 import { ToolShell } from '../components/ToolShell';
 import {
   canvasToBlob,
   compressCanvasToTargetKB,
+  decodeImageFast,
   downloadBlob,
   formatBytes,
-  loadImageFromBlob,
   stripExtension,
+  yieldFrame,
 } from '../utils/fileUtils';
 import {
   createSamplePortraitFile,
@@ -57,7 +60,7 @@ const EXAM_PRESETS: ExamPresetConfig[] = [
     targetKB: 16,
     defaultW: 420,
     defaultH: 180,
-    description: 'Clean white paper + crisp dark ink',
+    description: 'Pure #FFFFFF paper + crisp blue/black ink',
   },
   {
     id: 'document',
@@ -68,10 +71,14 @@ const EXAM_PRESETS: ExamPresetConfig[] = [
     targetKB: 185,
     defaultW: 1200,
     defaultH: 0,
-    description: 'High legibility document scan under 200 KB',
+    description: 'Crisp document scan under 200 KB',
   },
 ];
 
+/**
+ * Fast pixel-level luminance thresholding that turns grey/warm camera paper
+ * shadows into pure #FFFFFF while keeping blue or black ink crisp and dark.
+ */
 function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): void {
   if (strengthPct <= 0) return;
   const ctx = canvas.getContext('2d');
@@ -80,61 +87,71 @@ function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): voi
   const d = imgData.data;
   const factor = strengthPct / 100;
 
-  // Estimate paper background luminance from the top 75th percentile brightness
+  // Estimate dominant paper background luminance via fast histogram sampling
   const histogram = new Uint32Array(256);
-  for (let i = 0; i < d.length; i += 4) {
-    const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+  const stride = Math.max(4, Math.floor(d.length / 40000) * 4);
+  let sampleCount = 0;
+  for (let i = 0; i < d.length; i += stride) {
+    const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
     histogram[lum]++;
+    sampleCount++;
   }
-  const totalPixels = d.length / 4;
+
   let accum = 0;
-  let paperLum = 200;
+  let paperLum = 195;
   for (let l = 0; l < 256; l++) {
     accum += histogram[l];
-    if (accum >= totalPixels * 0.6) {
+    if (accum >= sampleCount * 0.58) {
       paperLum = l;
       break;
     }
   }
 
-  // Adaptive white threshold just below estimated paper luminance
-  const whitePoint = Math.max(120, Math.min(235, paperLum - 18));
-  const blackPoint = Math.max(30, whitePoint - 75);
+  const whitePoint = Math.max(115, Math.min(238, paperLum - 16));
+  const blackPoint = Math.max(28, whitePoint - 78);
+  const span = Math.max(1, whitePoint - blackPoint);
 
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i];
     const g = d[i + 1];
     const b = d[i + 2];
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const lum = (r * 77 + g * 150 + b * 29) >> 8;
 
-    let targetR = r;
-    let targetG = g;
-    let targetB = b;
+    let tr = r;
+    let tg = g;
+    let tb = b;
 
     if (lum >= whitePoint) {
-      // Lift shadowed/grey paper to pure white
-      targetR = 255;
-      targetG = 255;
-      targetB = 255;
+      tr = 255;
+      tg = 255;
+      tb = 255;
     } else if (lum <= blackPoint) {
-      // Deepen ink strokes cleanly while preserving slight blue/black tint
-      const darken = 0.45;
-      targetR = r * darken;
-      targetG = g * darken;
-      targetB = b * darken;
+      // Preserve blue pen hue while deepening ink contrast
+      const minC = Math.min(r, g, b);
+      const isBlueInk = b - r > 18 && b - g > 8;
+      if (isBlueInk) {
+        tr = Math.round(r * 0.35);
+        tg = Math.round(g * 0.42);
+        tb = Math.min(185, Math.round(b * 0.78));
+      } else {
+        const inkBoost = minC < 75 ? 0.35 : 0.48;
+        tr = Math.round(r * inkBoost);
+        tg = Math.round(g * inkBoost);
+        tb = Math.round(b * inkBoost);
+      }
     } else {
-      // Smooth transition curve for anti-aliased stroke edges
-      const t = (lum - blackPoint) / (whitePoint - blackPoint);
-      const stretched = t * t * (3 - 2 * t);
-      const lift = stretched * 255;
-      targetR = r * (1 - stretched) * 0.65 + lift;
-      targetG = g * (1 - stretched) * 0.65 + lift;
-      targetB = b * (1 - stretched) * 0.65 + lift;
+      const t = (lum - blackPoint) / span;
+      const smooth = t * t * (3 - 2 * t);
+      const lift = smooth * 255;
+      const inkWeight = (1 - smooth) * 0.65;
+      tr = r * inkWeight + lift;
+      tg = g * inkWeight + lift;
+      tb = b * inkWeight + lift;
     }
 
-    d[i] = Math.round(r + (targetR - r) * factor);
-    d[i + 1] = Math.round(g + (targetG - g) * factor);
-    d[i + 2] = Math.round(b + (targetB - b) * factor);
+    d[i] = Math.round(r + (tr - r) * factor);
+    d[i + 1] = Math.round(g + (tg - g) * factor);
+    d[i + 2] = Math.round(b + (tb - b) * factor);
   }
 
   ctx.putImageData(imgData, 0, 0);
@@ -147,15 +164,18 @@ interface ExamKitToolProps {
 const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
   const [presetId, setPresetId] = useState<ExamPresetId>('passport');
   const [sourceFile, setSourceFile] = useState<File | null>(null);
-  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
 
-  // Passport Name & Date Strip
   const [addNameDateStrip, setAddNameDateStrip] = useState<boolean>(true);
   const [candidateName, setCandidateName] = useState<string>('AARAV SHARMA');
   const [photoDate, setPhotoDate] = useState<string>('15-12-2026');
+  const [paperFixStrength, setPaperFixStrength] = useState<number>(75);
 
-  // Clean White Paper Fixer (0-100%)
-  const [paperFixStrength, setPaperFixStrength] = useState<number>(72);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [progressState, setProgressState] = useState<{ percent: number; stage: string }>({
+    percent: 0,
+    stage: 'Idle',
+  });
+  const [justCompletedMs, setJustCompletedMs] = useState<number | null>(null);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null);
@@ -165,6 +185,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const processRunRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -172,26 +193,22 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
     };
   }, []);
 
-  const handleLoadFile = async (file: File) => {
+  const handleLoadFile = (file: File) => {
     setErrorMsg(null);
-    try {
-      const img = await loadImageFromBlob(file);
-      setSourceFile(file);
-      setLoadedImg(img);
-    } catch {
-      setErrorMsg('Could not decode image file. Please select a JPG, PNG, or WebP file.');
-    }
+    setProgressState({ percent: 0, stage: 'Starting…' });
+    setSourceFile(file);
   };
 
   const loadSampleForPreset = async (targetPreset: ExamPresetId) => {
     setLoadingSample(true);
     setErrorMsg(null);
+    setProgressState({ percent: 0, stage: 'Generating sample…' });
     try {
       const sample =
         targetPreset === 'passport'
           ? await createSamplePortraitFile()
           : await createSampleSignatureFile();
-      await handleLoadFile(sample);
+      handleLoadFile(sample);
     } catch {
       setErrorMsg('Could not generate sample file.');
     } finally {
@@ -199,167 +216,249 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
     }
   };
 
-  const handleSelectPreset = (nextId: ExamPresetId) => {
-    setPresetId(nextId);
-  };
+  const processExamFile = useCallback(async () => {
+    if (!sourceFile) return;
 
-  const processExamImage = useCallback(async () => {
-    if (!loadedImg) return;
+    const runId = ++processRunRef.current;
+    const startTime = performance.now();
+    setIsProcessing(true);
+    setJustCompletedMs(null);
+    setErrorMsg(null);
+    setProgressState({ percent: 0, stage: 'Initializing…' });
+    await yieldFrame(16);
+
     const preset = EXAM_PRESETS.find((p) => p.id === presetId) ?? EXAM_PRESETS[0];
 
-    let targetW = preset.defaultW;
-    let targetH = preset.defaultH;
+    try {
+      setProgressState({ percent: 12, stage: 'Decoding image…' });
+      await yieldFrame(16);
 
-    if (preset.id === 'document') {
-      const maxSide = 1200;
-      const ratio = loadedImg.naturalWidth / loadedImg.naturalHeight;
-      if (loadedImg.naturalWidth >= loadedImg.naturalHeight) {
-        targetW = Math.min(maxSide, loadedImg.naturalWidth);
-        targetH = Math.round(targetW / ratio);
-      } else {
-        targetH = Math.min(maxSide, loadedImg.naturalHeight);
-        targetW = Math.round(targetH * ratio);
-      }
-    }
+      const decoded = await decodeImageFast(sourceFile);
+      let canvas: HTMLCanvasElement;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+      try {
+        if (processRunRef.current !== runId) return;
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, targetW, targetH);
+        setProgressState({ percent: 38, stage: 'Scaling & framing…' });
+        await yieldFrame(16);
 
-    const srcRatio = loadedImg.naturalWidth / loadedImg.naturalHeight;
+        let targetW = preset.defaultW;
+        let targetH = preset.defaultH;
 
-    if (preset.id === 'passport') {
-      const stripHeight = addNameDateStrip ? Math.round(targetH * 0.165) : 0;
-      const photoAreaH = targetH - stripHeight;
-      const dstRatio = targetW / photoAreaH;
+        if (preset.id === 'document') {
+          const maxSide = 1200;
+          const ratio = decoded.width / decoded.height;
+          if (decoded.width >= decoded.height) {
+            targetW = Math.min(maxSide, decoded.width);
+            targetH = Math.round(targetW / ratio);
+          } else {
+            targetH = Math.min(maxSide, decoded.height);
+            targetW = Math.round(targetH * ratio);
+          }
+        }
 
-      // Cover crop centered slightly upward for portrait framing
-      let drawW = targetW;
-      let drawH = photoAreaH;
-      if (srcRatio > dstRatio) {
-        drawH = photoAreaH;
-        drawW = photoAreaH * srcRatio;
-      } else {
-        drawW = targetW;
-        drawH = targetW / srcRatio;
-      }
-      const dx = (targetW - drawW) / 2;
-      const dy = Math.min(0, (photoAreaH - drawH) * 0.25);
+        canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context unavailable.');
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, targetW, photoAreaH);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(loadedImg, dx, dy, drawW, drawH);
-      ctx.restore();
-
-      if (addNameDateStrip) {
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, photoAreaH, targetW, stripHeight);
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
 
-        ctx.strokeStyle = '#0F172A';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, photoAreaH);
-        ctx.lineTo(targetW, photoAreaH);
-        ctx.stroke();
+        const srcRatio = decoded.width / decoded.height;
 
-        const cleanName = candidateName.trim().toUpperCase() || 'CANDIDATE NAME';
-        const cleanDate = photoDate.trim() || 'DD-MM-YYYY';
+        if (preset.id === 'passport') {
+          const stripHeight = addNameDateStrip ? Math.round(targetH * 0.165) : 0;
+          const photoAreaH = targetH - stripHeight;
+          const dstRatio = targetW / photoAreaH;
 
-        ctx.fillStyle = '#0F172A';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+          let drawW = targetW;
+          let drawH = photoAreaH;
+          if (srcRatio > dstRatio) {
+            drawH = photoAreaH;
+            drawW = photoAreaH * srcRatio;
+          } else {
+            drawW = targetW;
+            drawH = targetW / srcRatio;
+          }
+          const dx = (targetW - drawW) / 2;
+          const dy = Math.min(0, (photoAreaH - drawH) * 0.25);
 
-        // Fit font size dynamically to width
-        let fontSize = Math.round(stripHeight * 0.34);
-        ctx.font = `700 ${fontSize}px sans-serif`;
-        while (ctx.measureText(cleanName).width > targetW - 24 && fontSize > 11) {
-          fontSize -= 1;
-          ctx.font = `700 ${fontSize}px sans-serif`;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, targetW, photoAreaH);
+          ctx.clip();
+          ctx.drawImage(
+            decoded.source,
+            0,
+            0,
+            decoded.width,
+            decoded.height,
+            dx,
+            dy,
+            drawW,
+            drawH
+          );
+          ctx.restore();
+
+          if (addNameDateStrip) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, photoAreaH, targetW, stripHeight);
+
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, photoAreaH);
+            ctx.lineTo(targetW, photoAreaH);
+            ctx.stroke();
+
+            const cleanName = candidateName.trim().toUpperCase() || 'CANDIDATE NAME';
+            const cleanDate = photoDate.trim() || 'DD-MM-YYYY';
+
+            ctx.fillStyle = '#0F172A';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            let fontSize = Math.round(stripHeight * 0.34);
+            ctx.font = `700 ${fontSize}px sans-serif`;
+            while (ctx.measureText(cleanName).width > targetW - 24 && fontSize > 11) {
+              fontSize -= 1;
+              ctx.font = `700 ${fontSize}px sans-serif`;
+            }
+
+            ctx.fillText(cleanName, targetW / 2, photoAreaH + stripHeight * 0.36);
+            ctx.font = `600 ${Math.max(11, Math.round(stripHeight * 0.28))}px monospace`;
+            ctx.fillText(`DOP: ${cleanDate}`, targetW / 2, photoAreaH + stripHeight * 0.72);
+          }
+        } else if (preset.id === 'signature') {
+          const pad = 16;
+          const innerW = targetW - pad * 2;
+          const innerH = targetH - pad * 2;
+          const innerRatio = innerW / innerH;
+          let drawW = innerW;
+          let drawH = innerH;
+          if (srcRatio > innerRatio) {
+            drawW = innerW;
+            drawH = innerW / srcRatio;
+          } else {
+            drawH = innerH;
+            drawW = innerH * srcRatio;
+          }
+          const dx = (targetW - drawW) / 2;
+          const dy = (targetH - drawH) / 2;
+          ctx.drawImage(
+            decoded.source,
+            0,
+            0,
+            decoded.width,
+            decoded.height,
+            dx,
+            dy,
+            drawW,
+            drawH
+          );
+          if (paperFixStrength > 0) {
+            setProgressState({ percent: 55, stage: 'Cleaning white paper…' });
+            await yieldFrame(16);
+            applyWhitePaperFix(canvas, paperFixStrength);
+          }
+        } else {
+          ctx.drawImage(
+            decoded.source,
+            0,
+            0,
+            decoded.width,
+            decoded.height,
+            0,
+            0,
+            targetW,
+            targetH
+          );
+          if (paperFixStrength > 0) {
+            setProgressState({ percent: 55, stage: 'Enhancing document contrast…' });
+            await yieldFrame(16);
+            applyWhitePaperFix(canvas, paperFixStrength);
+          }
         }
-
-        ctx.fillText(cleanName, targetW / 2, photoAreaH + stripHeight * 0.36);
-        ctx.font = `600 ${Math.max(11, Math.round(stripHeight * 0.28))}px monospace`;
-        ctx.fillText(`DOP: ${cleanDate}`, targetW / 2, photoAreaH + stripHeight * 0.72);
+      } finally {
+        decoded.release();
       }
-    } else if (preset.id === 'signature') {
-      // Fit entire signature cleanly with white padding so strokes are never clipped
-      const pad = 16;
-      const innerW = targetW - pad * 2;
-      const innerH = targetH - pad * 2;
-      const innerRatio = innerW / innerH;
-      let drawW = innerW;
-      let drawH = innerH;
-      if (srcRatio > innerRatio) {
-        drawW = innerW;
-        drawH = innerW / srcRatio;
-      } else {
-        drawH = innerH;
-        drawW = innerH * srcRatio;
-      }
-      const dx = (targetW - drawW) / 2;
-      const dy = (targetH - drawH) / 2;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(loadedImg, dx, dy, drawW, drawH);
 
-      applyWhitePaperFix(canvas, paperFixStrength);
-    } else {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(loadedImg, 0, 0, targetW, targetH);
-      if (paperFixStrength > 0) {
-        applyWhitePaperFix(canvas, paperFixStrength);
+      if (processRunRef.current !== runId) return;
+
+      setProgressState({
+        percent: 76,
+        stage: `Optimizing to ${preset.rangeLabel}…`,
+      });
+      await yieldFrame(16);
+
+      let result = await compressCanvasToTargetKB(
+        canvas,
+        'image/jpeg',
+        preset.targetKB,
+        preset.minKB
+      );
+
+      // Ensure portal minimum KB is satisfied cleanly when source is ultra-minimal
+      if (preset.minKB > 0 && result.blob.size < preset.minKB * 1024) {
+        const highQ = await canvasToBlob(canvas, 'image/jpeg', 0.99);
+        if (highQ.size >= preset.minKB * 1024 && highQ.size <= preset.maxKB * 1024) {
+          result = { ...result, blob: highQ, qualityUsed: 0.99 };
+        } else if (highQ.size < preset.minKB * 1024) {
+          const upCanvas = document.createElement('canvas');
+          upCanvas.width = Math.round(canvas.width * 1.35);
+          upCanvas.height = Math.round(canvas.height * 1.35);
+          const uctx = upCanvas.getContext('2d')!;
+          uctx.imageSmoothingEnabled = true;
+          uctx.imageSmoothingQuality = 'high';
+          uctx.drawImage(canvas, 0, 0, upCanvas.width, upCanvas.height);
+          const upRes = await compressCanvasToTargetKB(
+            upCanvas,
+            'image/jpeg',
+            preset.maxKB - 2,
+            preset.minKB
+          );
+          if (upRes.blob.size > result.blob.size && upRes.blob.size <= preset.maxKB * 1024) {
+            result = upRes;
+          }
+        }
+      }
+
+      canvas.width = 0;
+      canvas.height = 0;
+
+      if (processRunRef.current !== runId) return;
+
+      setProgressState({ percent: 100, stage: 'Portal Ready!' });
+      await yieldFrame(16);
+
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      const nextUrl = URL.createObjectURL(result.blob);
+      previewUrlRef.current = nextUrl;
+
+      setPreviewUrl(nextUrl);
+      setOutputBlob(result.blob);
+      setOutDims({ w: result.width, h: result.height });
+      setJustCompletedMs(Math.round(performance.now() - startTime));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to process exam image.');
+    } finally {
+      if (processRunRef.current === runId) {
+        setIsProcessing(false);
       }
     }
-
-    // Compress strictly within portal target bounds
-    let result = await compressCanvasToTargetKB(canvas, 'image/jpeg', preset.targetKB, preset.minKB);
-
-    // If result is under portal minKB (e.g. clean white signature < 10 KB), retry at max quality 0.99 or slight upscale
-    if (preset.minKB > 0 && result.blob.size < preset.minKB * 1024) {
-      const highQ = await canvasToBlob(canvas, 'image/jpeg', 0.99);
-      if (highQ.size >= preset.minKB * 1024 && highQ.size <= preset.maxKB * 1024) {
-        result = { ...result, blob: highQ, qualityUsed: 0.99 };
-      } else if (highQ.size < preset.minKB * 1024) {
-        // Slightly upscale canvas (1.35x) and target mid-range KB so portal min-size passes cleanly
-        const upCanvas = document.createElement('canvas');
-        upCanvas.width = Math.round(canvas.width * 1.35);
-        upCanvas.height = Math.round(canvas.height * 1.35);
-        const uctx = upCanvas.getContext('2d')!;
-        uctx.imageSmoothingEnabled = true;
-        uctx.imageSmoothingQuality = 'high';
-        uctx.drawImage(canvas, 0, 0, upCanvas.width, upCanvas.height);
-        const upRes = await compressCanvasToTargetKB(upCanvas, 'image/jpeg', preset.maxKB - 2, preset.minKB);
-        if (upRes.blob.size > result.blob.size && upRes.blob.size <= preset.maxKB * 1024) {
-          result = upRes;
-        }
-      }
-    }
-
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    const nextUrl = URL.createObjectURL(result.blob);
-    previewUrlRef.current = nextUrl;
-
-    setPreviewUrl(nextUrl);
-    setOutputBlob(result.blob);
-    setOutDims({ w: result.width, h: result.height });
-  }, [loadedImg, presetId, addNameDateStrip, candidateName, photoDate, paperFixStrength]);
+  }, [sourceFile, presetId, addNameDateStrip, candidateName, photoDate, paperFixStrength]);
 
   useEffect(() => {
+    if (!sourceFile) return;
     const timer = setTimeout(() => {
-      processExamImage();
-    }, 90);
+      processExamFile();
+    }, 100);
     return () => clearTimeout(timer);
-  }, [processExamImage]);
+  }, [sourceFile, processExamFile]);
 
   const activePreset = EXAM_PRESETS.find((p) => p.id === presetId) ?? EXAM_PRESETS[0];
   const outputKB = outputBlob ? outputBlob.size / 1024 : 0;
@@ -377,7 +476,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
   return (
     <ToolShell
       title="Indian Exam Photo & Signature Kit"
-      subtitle="Format Passport photos, Signatures & ID scans to exact SSC, UPSC & PAN portal limits."
+      subtitle="Format Passport photos, Signatures & ID scans to exact SSC, UPSC & PAN limits."
       accentColor="amber"
       onBack={onBack}
       onLoadSample={() => loadSampleForPreset(presetId)}
@@ -410,8 +509,8 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
             <button
               key={preset.id}
               type="button"
-              onClick={() => handleSelectPreset(preset.id)}
-              className={`min-h-[72px] rounded-2xl p-4 border text-left transition-all active:scale-[0.98] ${
+              onClick={() => setPresetId(preset.id)}
+              className={`min-h-[72px] rounded-2xl p-4 border text-left transition-all active:scale-95 ${
                 active
                   ? 'border-amber-500 bg-amber-500/12 dark:bg-amber-500/15'
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] hover:border-amber-500/40'
@@ -440,7 +539,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
         })}
       </div>
 
-      {!loadedImg ? (
+      {!sourceFile ? (
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
@@ -462,172 +561,201 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                 Processed completely offline — ideal for Aadhaar, PAN, and exam portals.
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
-              >
-                <ImagePlus className="w-4 h-4" />
-                <span>Select Photo</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+            >
+              <ImagePlus className="w-4 h-4" />
+              <span>Select Photo</span>
+            </button>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Options Column */}
-          <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
-            {presetId === 'passport' && (
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Add Name &amp; Date Strip
+        <div className="space-y-4">
+          {isProcessing && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              accentColor="amber"
+            />
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Options Column */}
+            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
+              {presetId === 'passport' && (
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Add Name &amp; Date Strip
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Adds a crisp white label strip at the bottom
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Adds a clean white label strip at the bottom
-                    </p>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={addNameDateStrip}
+                      onClick={() => setAddNameDateStrip((v) => !v)}
+                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                        addNameDateStrip ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                          addNameDateStrip ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={addNameDateStrip}
-                    onClick={() => setAddNameDateStrip((v) => !v)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                      addNameDateStrip ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                        addNameDateStrip ? 'translate-x-6' : 'translate-x-1'
+
+                  {addNameDateStrip && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pt-1">
+                      <div>
+                        <label
+                          htmlFor="exam-name"
+                          className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                        >
+                          Candidate Name
+                        </label>
+                        <input
+                          id="exam-name"
+                          type="text"
+                          maxLength={32}
+                          value={candidateName}
+                          onChange={(e) => setCandidateName(e.target.value)}
+                          placeholder="e.g. AARAV SHARMA"
+                          className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="exam-date"
+                          className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                        >
+                          Date of Photo (DOP)
+                        </label>
+                        <input
+                          id="exam-date"
+                          type="text"
+                          maxLength={20}
+                          value={photoDate}
+                          onChange={(e) => setPhotoDate(e.target.value)}
+                          placeholder="DD-MM-YYYY"
+                          className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {presetId !== 'passport' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label
+                        htmlFor="paper-fixer"
+                        className="text-sm font-semibold text-slate-900 dark:text-white"
+                      >
+                        Clean White Paper Fixer
+                      </label>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Turns grey shadows into pure #FFFFFF while keeping blue/black ink dark
+                      </p>
+                    </div>
+                    <span className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                      {paperFixStrength}%
+                    </span>
+                  </div>
+                  <input
+                    id="paper-fixer"
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={paperFixStrength}
+                    onChange={(e) => setPaperFixStrength(Number(e.target.value))}
+                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                  />
+                  <div className="flex justify-between text-[11px] font-mono text-slate-500">
+                    <span>0% (Original)</span>
+                    <span>75% (Crisp White)</span>
+                    <span>100% (Max Ink)</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
+                >
+                  Change Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={!outputBlob || isProcessing}
+                  className="min-h-[44px] flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download JPG</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Preview Column */}
+            <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {justCompletedMs !== null && !isProcessing ? (
+                  <CompletionBadge
+                    title={
+                      isInPortalRange
+                        ? `Portal Compliant (${activePreset.rangeLabel})`
+                        : `Ready (${activePreset.rangeLabel} target)`
+                    }
+                    subtitle={`Processed in ${(justCompletedMs / 1000).toFixed(2)}s`}
+                  />
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 ${
+                        isInPortalRange ? 'text-emerald-500' : 'text-amber-500'
                       }`}
                     />
-                  </button>
-                </div>
-
-                {addNameDateStrip && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pt-1">
-                    <div>
-                      <label htmlFor="exam-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Candidate Name
-                      </label>
-                      <input
-                        id="exam-name"
-                        type="text"
-                        maxLength={32}
-                        value={candidateName}
-                        onChange={(e) => setCandidateName(e.target.value)}
-                        placeholder="e.g. AARAV SHARMA"
-                        className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="exam-date" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                        Date of Photo (DOP)
-                      </label>
-                      <input
-                        id="exam-date"
-                        type="text"
-                        maxLength={20}
-                        value={photoDate}
-                        onChange={(e) => setPhotoDate(e.target.value)}
-                        placeholder="DD-MM-YYYY"
-                        className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                      {activePreset.label}
+                    </span>
                   </div>
                 )}
-              </div>
-            )}
-
-            {presetId !== 'passport' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label htmlFor="paper-fixer" className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Clean White Paper Fixer
-                    </label>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Removes grey phone shadows &amp; boosts ink contrast
-                    </p>
-                  </div>
-                  <span className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                    {paperFixStrength}%
-                  </span>
-                </div>
-                <input
-                  id="paper-fixer"
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={paperFixStrength}
-                  onChange={(e) => setPaperFixStrength(Number(e.target.value))}
-                  className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                />
-                <div className="flex justify-between text-[11px] font-mono text-slate-500">
-                  <span>0% (Original)</span>
-                  <span>70% (Crisp Paper)</span>
-                  <span>100% (Pure B&amp;W)</span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Change Photo
-              </button>
-              <button
-                type="button"
-                onClick={handleDownload}
-                disabled={!outputBlob}
-                className="min-h-[44px] flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-60"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download JPG</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Preview Column */}
-          <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2
-                  className={`w-4 h-4 shrink-0 ${
-                    isInPortalRange ? 'text-emerald-500' : 'text-amber-500'
-                  }`}
-                />
-                <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                  {isInPortalRange
-                    ? `Portal Ready (${activePreset.rangeLabel})`
-                    : `Output (${activePreset.rangeLabel} target)`}
+                <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                  {outputBlob ? formatBytes(outputBlob.size) : '—'} · {outDims.w} × {outDims.h} px
                 </span>
               </div>
-              <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                {outputBlob ? formatBytes(outputBlob.size) : '—'} · {outDims.w} × {outDims.h} px
-              </span>
-            </div>
 
-            <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center min-h-[280px]">
-              {previewUrl && (
-                <img
-                  src={previewUrl}
-                  alt={`${activePreset.label} output preview`}
-                  className="max-h-[380px] w-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60"
-                />
-              )}
+              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center min-h-[280px]">
+                {previewUrl && (
+                  <img
+                    src={previewUrl}
+                    alt={`${activePreset.label} output preview`}
+                    className="max-h-[380px] w-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60"
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {errorMsg && (
-        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300">
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+        >
           {errorMsg}
         </div>
       )}

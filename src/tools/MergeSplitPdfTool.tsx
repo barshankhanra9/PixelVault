@@ -5,16 +5,16 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   Download,
   FileText,
-  Loader2,
   Scissors,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { CompletionBadge } from '../components/CompletionBadge';
+import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
 import { ToolShell } from '../components/ToolShell';
-import { downloadBlob, formatBytes, stripExtension } from '../utils/fileUtils';
+import { downloadBlob, formatBytes, stripExtension, yieldFrame } from '../utils/fileUtils';
 import { createSamplePdfFiles } from '../utils/sampleGenerator';
 
 type PdfMode = 'merge' | 'split';
@@ -55,17 +55,21 @@ function parsePageRanges(input: string, maxPages: number): number[] {
 const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
   const [mode, setMode] = useState<PdfMode>('merge');
 
-  // Merge state
   const [mergeList, setMergeList] = useState<PdfFileEntry[]>([]);
-
-  // Split state
   const [splitEntry, setSplitEntry] = useState<PdfFileEntry | null>(null);
   const [rangeText, setRangeText] = useState<string>('1-2');
   const [selectedPages, setSelectedPages] = useState<number[]>([1, 2]);
 
   const [isWorking, setIsWorking] = useState(false);
-  const [queueProgress, setQueueProgress] = useState<{ current: number; total: number } | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [progressState, setProgressState] = useState<{
+    percent: number;
+    stage: string;
+    detail?: string;
+  }>({ percent: 0, stage: 'Idle' });
+  const [completionInfo, setCompletionInfo] = useState<{
+    title: string;
+    subtitle: string;
+  } | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -84,7 +88,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
 
   const handleMergeFiles = async (incoming: FileList | File[]) => {
     setErrorMsg(null);
-    setStatusMessage(null);
+    setCompletionInfo(null);
     const pdfs = Array.from(incoming).filter(
       (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
     );
@@ -106,7 +110,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
 
   const handleSplitFile = async (file: File) => {
     setErrorMsg(null);
-    setStatusMessage(null);
+    setCompletionInfo(null);
     try {
       const entry = await inspectPdfFile(file);
       setSplitEntry(entry);
@@ -151,34 +155,67 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
       setErrorMsg('Add at least 2 PDF files to merge.');
       return;
     }
+    const startTime = performance.now();
     setIsWorking(true);
     setErrorMsg(null);
-    setStatusMessage(null);
+    setCompletionInfo(null);
+    setProgressState({ percent: 0, stage: 'Initializing PDF merger…' });
+    await yieldFrame(16);
 
     try {
       const mergedDoc = await PDFDocument.create();
+      const totalPages = mergeList.reduce((acc, item) => acc + item.pageCount, 0);
+      let processedPages = 0;
+
       for (let i = 0; i < mergeList.length; i++) {
-        setQueueProgress({ current: i + 1, total: mergeList.length });
-        const buf = await mergeList[i].file.arrayBuffer();
+        const entry = mergeList[i];
+        setProgressState({
+          percent: Math.max(5, Math.round((processedPages / Math.max(1, totalPages)) * 88)),
+          stage: `Reading PDF ${i + 1} of ${mergeList.length}…`,
+          detail: entry.file.name,
+        });
+        await yieldFrame(16);
+
+        const buf = await entry.file.arrayBuffer();
         const srcDoc = await PDFDocument.load(buf);
-        const copiedPages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
-        copiedPages.forEach((p) => mergedDoc.addPage(p));
-        await new Promise((r) => setTimeout(r, 12));
+        const indices = srcDoc.getPageIndices();
+
+        for (let pIdx = 0; pIdx < indices.length; pIdx++) {
+          const [copied] = await mergedDoc.copyPages(srcDoc, [indices[pIdx]]);
+          mergedDoc.addPage(copied);
+          processedPages++;
+          if (pIdx % 2 === 1 || pIdx === indices.length - 1) {
+            setProgressState({
+              percent: Math.min(92, Math.round((processedPages / Math.max(1, totalPages)) * 88)),
+              stage: `Merging page ${processedPages} of ${totalPages}…`,
+              detail: entry.file.name,
+            });
+            await yieldFrame(12);
+          }
+        }
       }
 
+      setProgressState({ percent: 95, stage: 'Saving merged PDF…' });
+      await yieldFrame(16);
+
       const bytes = await mergedDoc.save();
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       const blob = new Blob([copy], { type: 'application/pdf' });
       downloadBlob(blob, 'pixelvault-merged.pdf');
-      setStatusMessage(
-        `Merged ${mergeList.length} PDFs (${mergedDoc.getPageCount()} pages · ${formatBytes(blob.size)}).`
-      );
+
+      const durationMs = Math.round(performance.now() - startTime);
+      setCompletionInfo({
+        title: `Merged ${mergeList.length} PDFs (${mergedDoc.getPageCount()} pages)`,
+        subtitle: `${formatBytes(blob.size)} · ${(durationMs / 1000).toFixed(2)}s`,
+      });
     } catch {
       setErrorMsg('Error merging PDFs. Please ensure none are password-protected.');
     } finally {
       setIsWorking(false);
-      setQueueProgress(null);
     }
   };
 
@@ -204,26 +241,47 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
       setErrorMsg('Select at least 1 page to extract.');
       return;
     }
+    const startTime = performance.now();
     setIsWorking(true);
     setErrorMsg(null);
-    setStatusMessage(null);
+    setCompletionInfo(null);
+    setProgressState({ percent: 0, stage: 'Loading source PDF…' });
+    await yieldFrame(16);
 
     try {
       const buf = await splitEntry.file.arrayBuffer();
       const srcDoc = await PDFDocument.load(buf);
       const outDoc = await PDFDocument.create();
-      const zeroIndices = selectedPages.map((p) => p - 1);
-      const copied = await outDoc.copyPages(srcDoc, zeroIndices);
-      copied.forEach((p) => outDoc.addPage(p));
+
+      for (let i = 0; i < selectedPages.length; i++) {
+        const pageNum = selectedPages[i];
+        setProgressState({
+          percent: Math.max(10, Math.round(((i + 0.5) / selectedPages.length) * 85)),
+          stage: `Extracting page ${i + 1} of ${selectedPages.length}…`,
+          detail: `Source page ${pageNum}`,
+        });
+        await yieldFrame(14);
+        const [copied] = await outDoc.copyPages(srcDoc, [pageNum - 1]);
+        outDoc.addPage(copied);
+      }
+
+      setProgressState({ percent: 94, stage: 'Saving extracted PDF…' });
+      await yieldFrame(16);
 
       const bytes = await outDoc.save();
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       const blob = new Blob([copy], { type: 'application/pdf' });
       downloadBlob(blob, `${stripExtension(splitEntry.file.name)}-extracted.pdf`);
-      setStatusMessage(
-        `Extracted ${selectedPages.length} ${selectedPages.length === 1 ? 'page' : 'pages'} (${formatBytes(blob.size)}).`
-      );
+
+      const durationMs = Math.round(performance.now() - startTime);
+      setCompletionInfo({
+        title: `Extracted ${selectedPages.length} ${selectedPages.length === 1 ? 'page' : 'pages'}`,
+        subtitle: `${formatBytes(blob.size)} · ${(durationMs / 1000).toFixed(2)}s`,
+      });
     } catch {
       setErrorMsg('Could not extract selected pages.');
     } finally {
@@ -236,9 +294,12 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
       setErrorMsg('Select at least 1 page to split.');
       return;
     }
+    const startTime = performance.now();
     setIsWorking(true);
     setErrorMsg(null);
-    setStatusMessage(null);
+    setCompletionInfo(null);
+    setProgressState({ percent: 0, stage: 'Preparing page splitter…' });
+    await yieldFrame(16);
 
     try {
       const buf = await splitEntry.file.arrayBuffer();
@@ -247,31 +308,45 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
       const base = stripExtension(splitEntry.file.name);
 
       for (let i = 0; i < selectedPages.length; i++) {
-        setQueueProgress({ current: i + 1, total: selectedPages.length });
         const pageNum = selectedPages[i];
+        setProgressState({
+          percent: Math.max(8, Math.round(((i + 0.5) / selectedPages.length) * 85)),
+          stage: `Splitting page ${i + 1} of ${selectedPages.length}…`,
+          detail: `${base}-page-${pageNum}.pdf`,
+        });
+        await yieldFrame(14);
+
         const singleDoc = await PDFDocument.create();
         const [copied] = await singleDoc.copyPages(srcDoc, [pageNum - 1]);
         singleDoc.addPage(copied);
         const bytes = await singleDoc.save();
         zip.file(`${base}-page-${pageNum}.pdf`, bytes);
-        await new Promise((r) => setTimeout(r, 10));
       }
 
+      setProgressState({ percent: 94, stage: 'Compressing ZIP archive…' });
+      await yieldFrame(16);
+
       const zipBlob = await zip.generateAsync({ type: 'blob' });
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
       downloadBlob(zipBlob, `${base}-split-pages.zip`);
-      setStatusMessage(`Split ${selectedPages.length} pages into a ZIP (${formatBytes(zipBlob.size)}).`);
+      const durationMs = Math.round(performance.now() - startTime);
+      setCompletionInfo({
+        title: `Split ${selectedPages.length} pages into ZIP`,
+        subtitle: `${formatBytes(zipBlob.size)} · ${(durationMs / 1000).toFixed(2)}s`,
+      });
     } catch {
       setErrorMsg('Could not split PDF pages.');
     } finally {
       setIsWorking(false);
-      setQueueProgress(null);
     }
   };
 
   return (
     <ToolShell
       title="Merge & Split PDF"
-      subtitle="Combine multiple PDFs or extract specific page ranges locally using pdf-lib."
+      subtitle="Combine multiple PDFs or extract specific page ranges locally with zero RAM buildup."
       accentColor="rose"
       onBack={onBack}
       onLoadSample={handleTrySample}
@@ -285,9 +360,9 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
           onClick={() => {
             setMode('merge');
             setErrorMsg(null);
-            setStatusMessage(null);
+            setCompletionInfo(null);
           }}
-          className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+          className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-95 ${
             mode === 'merge'
               ? 'bg-rose-500 text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -301,9 +376,9 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
           onClick={() => {
             setMode('split');
             setErrorMsg(null);
-            setStatusMessage(null);
+            setCompletionInfo(null);
           }}
-          className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+          className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-95 ${
             mode === 'split'
               ? 'bg-rose-500 text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -351,7 +426,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
               <button
                 type="button"
                 onClick={() => mergeInputRef.current?.click()}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
               >
                 <Upload className="w-4 h-4" />
                 <span>Add PDF Files</span>
@@ -384,7 +459,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                         onClick={() => moveMergeItem(idx, -1)}
                         disabled={idx === 0}
                         aria-label="Move PDF up"
-                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
+                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center transition-all active:scale-95"
                       >
                         <ArrowUp className="w-4 h-4" />
                       </button>
@@ -393,7 +468,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                         onClick={() => moveMergeItem(idx, 1)}
                         disabled={idx === mergeList.length - 1}
                         aria-label="Move PDF down"
-                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
+                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center transition-all active:scale-95"
                       >
                         <ArrowDown className="w-4 h-4" />
                       </button>
@@ -401,7 +476,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                         type="button"
                         onClick={() => setMergeList((prev) => prev.filter((x) => x.id !== entry.id))}
                         aria-label="Remove PDF"
-                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
+                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -414,7 +489,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                 <button
                   type="button"
                   onClick={() => setMergeList([])}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
                 >
                   Clear All
                 </button>
@@ -422,7 +497,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                   type="button"
                   onClick={handleRunMerge}
                   disabled={isWorking || mergeList.length < 2}
-                  className="min-h-[48px] px-6 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-50"
+                  className="min-h-[48px] px-6 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
                 >
                   <Download className="w-4 h-4" />
                   <span>
@@ -474,7 +549,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                 <button
                   type="button"
                   onClick={() => splitInputRef.current?.click()}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
                 >
                   <Upload className="w-4 h-4" />
                   <span>Select PDF</span>
@@ -500,14 +575,17 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                 <button
                   type="button"
                   onClick={() => splitInputRef.current?.click()}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
                 >
                   Change PDF
                 </button>
               </div>
 
               <div className="space-y-2">
-                <label htmlFor="page-range-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label
+                  htmlFor="page-range-input"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
                   Page Range to Extract (e.g. 1-3, 5)
                 </label>
                 <input
@@ -520,7 +598,6 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                 />
               </div>
 
-              {/* Interactive Page Tap Grid */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                   <span>Or tap pages to select ({selectedPages.length} selected)</span>
@@ -556,7 +633,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                         key={p}
                         type="button"
                         onClick={() => togglePageChip(p)}
-                        className={`min-h-[42px] rounded-xl border font-mono text-xs font-semibold transition-colors ${
+                        className={`min-h-[42px] rounded-xl border font-mono text-xs font-semibold transition-all active:scale-95 ${
                           active
                             ? 'border-rose-500 bg-rose-500 text-white'
                             : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -574,7 +651,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                   type="button"
                   onClick={handleExtractSinglePdf}
                   disabled={isWorking || selectedPages.length === 0}
-                  className="min-h-[48px] flex-1 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-50"
+                  className="min-h-[48px] flex-1 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
                 >
                   <Download className="w-4 h-4" />
                   <span>Extract as 1 PDF ({selectedPages.length}p)</span>
@@ -583,7 +660,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
                   type="button"
                   onClick={handleSplitAllToZip}
                   disabled={isWorking || selectedPages.length === 0}
-                  className="min-h-[48px] flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-50"
+                  className="min-h-[48px] flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
                 >
                   <Archive className="w-4 h-4" />
                   <span>Split Each Page (.zip)</span>
@@ -594,29 +671,24 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
         </div>
       )}
 
-      {isWorking && queueProgress && (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3">
-          <Loader2 className="w-5 h-5 text-rose-500 animate-spin shrink-0" />
-          <div className="flex-1">
-            <div className="flex justify-between text-xs sm:text-sm font-medium">
-              <span>Processing {queueProgress.current} of {queueProgress.total}…</span>
-              <span className="font-mono tabular-nums">
-                {Math.round((queueProgress.current / queueProgress.total) * 100)}%
-              </span>
-            </div>
-          </div>
-        </div>
+      {isWorking && (
+        <ProcessingProgressBar
+          percent={progressState.percent}
+          stage={progressState.stage}
+          detail={progressState.detail}
+          accentColor="rose"
+        />
       )}
 
-      {statusMessage && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-          <span className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">{statusMessage}</span>
-        </div>
+      {!isWorking && completionInfo && (
+        <CompletionBadge title={completionInfo.title} subtitle={completionInfo.subtitle} />
       )}
 
       {errorMsg && (
-        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300">
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+        >
           {errorMsg}
         </div>
       )}

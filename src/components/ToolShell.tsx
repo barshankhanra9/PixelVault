@@ -56,7 +56,7 @@ export const ToolShell: React.FC<ToolShellProps> = ({
             type="button"
             onClick={onLoadSample}
             disabled={loadingSample}
-            className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-60 ${ACCENT_RING[accentColor]}`}
+            className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0 disabled:opacity-60 ${ACCENT_RING[accentColor]}`}
           >
             <Sparkles className="w-4 h-4 shrink-0" />
             <span>{loadingSample ? 'Generating Sample…' : sampleLabel}</span>

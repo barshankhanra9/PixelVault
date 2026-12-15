@@ -3,21 +3,23 @@ import { PDFDocument } from 'pdf-lib';
 import {
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   Download,
   FilePlus2,
   GripVertical,
   ImagePlus,
-  Loader2,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { CompletionBadge } from '../components/CompletionBadge';
+import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
 import { ToolShell } from '../components/ToolShell';
 import {
   canvasToBlob,
+  decodeImageFast,
   downloadBlob,
+  drawScaledCanvas,
   formatBytes,
-  loadImageFromBlob,
+  yieldFrame,
 } from '../utils/fileUtils';
 import { createSampleCertificateFiles } from '../utils/sampleGenerator';
 
@@ -47,8 +49,16 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
   const [pageLayout, setPageLayout] = useState<PageLayoutOption>('a4');
 
   const [isBuilding, setIsBuilding] = useState(false);
-  const [queueProgress, setQueueProgress] = useState<{ current: number; total: number; pass?: string } | null>(null);
-  const [lastPdfInfo, setLastPdfInfo] = useState<{ bytes: number; pages: number } | null>(null);
+  const [progressState, setProgressState] = useState<{
+    percent: number;
+    stage: string;
+    detail?: string;
+  }>({ percent: 0, stage: 'Idle' });
+  const [lastPdfInfo, setLastPdfInfo] = useState<{
+    bytes: number;
+    pages: number;
+    durationMs: number;
+  } | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -139,16 +149,24 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
   const buildPdfWithParams = async (
     maxDimension: number,
     jpegQuality: number,
-    passLabel?: string
+    passLabel: string,
+    passBasePct: number,
+    passSpanPct: number
   ): Promise<Uint8Array> => {
     const pdfDoc = await PDFDocument.create();
 
     for (let i = 0; i < items.length; i++) {
-      setQueueProgress({ current: i + 1, total: items.length, pass: passLabel });
-      const img = await loadImageFromBlob(items[i].file);
+      const pagePct = passBasePct + Math.round(((i + 0.5) / items.length) * passSpanPct);
+      setProgressState({
+        percent: Math.min(95, pagePct),
+        stage: `Processing page ${i + 1} of ${items.length}…`,
+        detail: `${passLabel} · ${items[i].file.name}`,
+      });
+      await yieldFrame(16);
 
-      let w = img.naturalWidth || img.width;
-      let h = img.naturalHeight || img.height;
+      const decoded = await decodeImageFast(items[i].file);
+      let w = decoded.width;
+      let h = decoded.height;
       const longest = Math.max(w, h);
       if (longest > maxDimension) {
         const scale = maxDimension / longest;
@@ -156,18 +174,21 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         h = Math.max(1, Math.round(h * scale));
       }
 
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D context unavailable.');
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, w, h);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, w, h);
+      const canvas = drawScaledCanvas(
+        decoded.source,
+        decoded.width,
+        decoded.height,
+        w,
+        h,
+        '#FFFFFF'
+      );
+      decoded.release();
 
+      // Pre-optimize to crisp JPEG blob via hardware-accelerated canvas.toBlob()
       const jpgBlob = await canvasToBlob(canvas, 'image/jpeg', jpegQuality);
+      canvas.width = 0;
+      canvas.height = 0;
+
       const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
       const embedded = await pdfDoc.embedJpg(jpgBytes);
 
@@ -175,7 +196,6 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         const page = pdfDoc.addPage([w, h]);
         page.drawImage(embedded, { x: 0, y: 0, width: w, height: h });
       } else {
-        // A4 Portrait (595.28 x 841.89 pt) with clean 24pt margin
         const a4W = 595.28;
         const a4H = 841.89;
         const margin = 24;
@@ -192,45 +212,59 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
           height: drawH,
         });
       }
-
-      // Yield briefly to keep UI smooth on budget mobile CPUs
-      await new Promise((r) => setTimeout(r, 12));
     }
+
+    setProgressState({
+      percent: Math.min(98, passBasePct + passSpanPct),
+      stage: 'Assembling PDF document…',
+    });
+    await yieldFrame(16);
 
     return pdfDoc.save();
   };
 
   const handleCreatePdf = async () => {
     if (items.length === 0) return;
+    const startTime = performance.now();
     setIsBuilding(true);
     setErrorMsg(null);
     setLastPdfInfo(null);
+    setProgressState({ percent: 0, stage: 'Initializing PDF builder…' });
+    await yieldFrame(16);
 
     try {
       const capBytes = SIZE_CAP_BYTES[sizeCap];
 
       if (!capBytes) {
-        const bytes = await buildPdfWithParams(1800, 0.88, 'Creating PDF');
+        const bytes = await buildPdfWithParams(1600, 0.86, 'Pre-optimizing 1600px JPEG', 8, 86);
+        setProgressState({ percent: 100, stage: 'Complete!' });
+        await yieldFrame(16);
+
         const copy = new Uint8Array(bytes.byteLength);
         copy.set(bytes);
         const blob = new Blob([copy], { type: 'application/pdf' });
-        setLastPdfInfo({ bytes: blob.size, pages: items.length });
+        setLastPdfInfo({
+          bytes: blob.size,
+          pages: items.length,
+          durationMs: Math.round(performance.now() - startTime),
+        });
         downloadBlob(blob, 'pixelvault-documents.pdf');
         return;
       }
 
-      // Progressive passes to satisfy strict portal size limits (< 500 KB, < 1 MB, < 2 MB)
       const passes: { maxDim: number; quality: number; label: string }[] = [
-        { maxDim: 1600, quality: 0.82, label: 'Pass 1 (High clarity)' },
-        { maxDim: 1280, quality: 0.65, label: 'Pass 2 (Optimizing size)' },
-        { maxDim: 1024, quality: 0.48, label: 'Pass 3 (Fitting limit)' },
-        { maxDim: 820, quality: 0.34, label: 'Pass 4 (Compact fit)' },
-        { maxDim: 680, quality: 0.24, label: 'Pass 5 (Ultra compact)' },
+        { maxDim: 1600, quality: 0.82, label: 'Pass 1 · Crisp 1600px' },
+        { maxDim: 1280, quality: 0.64, label: 'Pass 2 · Fitting limit' },
+        { maxDim: 1024, quality: 0.46, label: 'Pass 3 · Optimizing' },
+        { maxDim: 820, quality: 0.32, label: 'Pass 4 · Compact' },
+        { maxDim: 680, quality: 0.22, label: 'Pass 5 · Ultra compact' },
       ];
 
       let finalBytes: Uint8Array | null = null;
-      for (const pass of passes) {
-        const candidate = await buildPdfWithParams(pass.maxDim, pass.quality, pass.label);
+      for (let p = 0; p < passes.length; p++) {
+        const pass = passes[p];
+        const basePct = 5 + p * 18;
+        const candidate = await buildPdfWithParams(pass.maxDim, pass.quality, pass.label, basePct, 18);
         finalBytes = candidate;
         if (candidate.byteLength <= capBytes) {
           break;
@@ -238,23 +272,29 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
       }
 
       if (!finalBytes) throw new Error('Could not generate PDF.');
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
       const copy = new Uint8Array(finalBytes.byteLength);
       copy.set(finalBytes);
       const blob = new Blob([copy], { type: 'application/pdf' });
-      setLastPdfInfo({ bytes: blob.size, pages: items.length });
+      setLastPdfInfo({
+        bytes: blob.size,
+        pages: items.length,
+        durationMs: Math.round(performance.now() - startTime),
+      });
       downloadBlob(blob, 'pixelvault-documents.pdf');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to build PDF.');
     } finally {
       setIsBuilding(false);
-      setQueueProgress(null);
     }
   };
 
   return (
     <ToolShell
       title="Images to PDF"
-      subtitle="Combine photos & certificates into one PDF with reordering and size-limit compression."
+      subtitle="Pre-optimizes photos to crisp 1600px JPEGs before building your size-capped PDF."
       accentColor="rose"
       onBack={onBack}
       onLoadSample={handleTrySample}
@@ -292,7 +332,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
                 key={opt.id}
                 type="button"
                 onClick={() => setSizeCap(opt.id)}
-                className={`min-h-[40px] px-2 rounded-xl border text-xs font-mono font-semibold transition-colors ${
+                className={`min-h-[40px] px-2 rounded-xl border text-xs font-mono font-semibold transition-all active:scale-95 ${
                   sizeCap === opt.id
                     ? 'border-rose-500 bg-rose-500 text-white'
                     : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -312,7 +352,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
             <button
               type="button"
               onClick={() => setPageLayout('a4')}
-              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
                 pageLayout === 'a4'
                   ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
                   : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -323,7 +363,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
             <button
               type="button"
               onClick={() => setPageLayout('fit')}
-              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
                 pageLayout === 'fit'
                   ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
                   : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -359,7 +399,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
           >
             <ImagePlus className="w-4 h-4" />
             <span>Add Images</span>
@@ -368,41 +408,28 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
       </div>
 
       {errorMsg && (
-        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300">
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+        >
           {errorMsg}
         </div>
       )}
 
-      {isBuilding && queueProgress && (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3">
-          <Loader2 className="w-5 h-5 text-rose-500 animate-spin shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200">
-              <span>
-                {queueProgress.pass ? `${queueProgress.pass} · ` : ''}Processing {queueProgress.current} of {queueProgress.total}…
-              </span>
-              <span className="font-mono tabular-nums">
-                {Math.round((queueProgress.current / queueProgress.total) * 100)}%
-              </span>
-            </div>
-            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-rose-500 transition-all duration-150"
-                style={{ width: `${(queueProgress.current / queueProgress.total) * 100}%` }}
-              />
-            </div>
-          </div>
-        </div>
+      {isBuilding && (
+        <ProcessingProgressBar
+          percent={progressState.percent}
+          stage={progressState.stage}
+          detail={progressState.detail}
+          accentColor="rose"
+        />
       )}
 
-      {lastPdfInfo && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-          <div className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">
-            Downloaded <strong className="font-mono">{formatBytes(lastPdfInfo.bytes)}</strong> PDF with{' '}
-            <strong className="font-mono">{lastPdfInfo.pages}</strong> {lastPdfInfo.pages === 1 ? 'page' : 'pages'}.
-          </div>
-        </div>
+      {!isBuilding && lastPdfInfo && (
+        <CompletionBadge
+          title={`PDF Downloaded (${lastPdfInfo.pages} ${lastPdfInfo.pages === 1 ? 'page' : 'pages'})`}
+          subtitle={`${formatBytes(lastPdfInfo.bytes)} · Built in ${(lastPdfInfo.durationMs / 1000).toFixed(2)}s`}
+        />
       )}
 
       {/* Reorderable Page List */}
@@ -455,7 +482,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
                     onClick={() => moveItem(idx, -1)}
                     disabled={idx === 0}
                     aria-label="Move page up"
-                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
+                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center transition-all active:scale-95"
                   >
                     <ArrowUp className="w-4 h-4" />
                   </button>
@@ -464,7 +491,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
                     onClick={() => moveItem(idx, 1)}
                     disabled={idx === items.length - 1}
                     aria-label="Move page down"
-                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
+                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center transition-all active:scale-95"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </button>
@@ -472,7 +499,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
                     type="button"
                     onClick={() => removeItem(item.id)}
                     aria-label="Remove page"
-                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
+                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -485,7 +512,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
             <button
               type="button"
               onClick={clearAll}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
             >
               Clear All
             </button>
@@ -493,7 +520,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
               type="button"
               onClick={handleCreatePdf}
               disabled={isBuilding}
-              className="min-h-[48px] px-6 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-60"
+              className="min-h-[48px] px-6 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95 disabled:opacity-60"
             >
               <FilePlus2 className="w-4 h-4" />
               <span>

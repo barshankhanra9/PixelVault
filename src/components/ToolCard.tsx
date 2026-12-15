@@ -63,7 +63,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, featured = false, onOp
     <button
       type="button"
       onClick={() => onOpen(tool.id)}
-      className={`group text-left rounded-2xl p-4 sm:p-5 bg-white dark:bg-[#131A2A] border border-slate-200/90 dark:border-slate-800/90 ${styles.hoverBorder} transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 flex flex-col justify-between gap-4 ${
+      className={`group text-left rounded-2xl p-4 sm:p-5 bg-white dark:bg-[#131A2A] border border-slate-200/90 dark:border-slate-800/90 ${styles.hoverBorder} transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 flex flex-col justify-between gap-4 ${
         featured ? 'col-span-2 lg:col-span-2' : 'col-span-1'
       }`}
     >
