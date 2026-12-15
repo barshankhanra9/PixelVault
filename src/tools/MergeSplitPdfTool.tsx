@@ -1,0 +1,627 @@
+import React, { useRef, useState } from 'react';
+import JSZip from 'jszip';
+import { PDFDocument } from 'pdf-lib';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Download,
+  FileText,
+  Loader2,
+  Scissors,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { ToolShell } from '../components/ToolShell';
+import { downloadBlob, formatBytes, stripExtension } from '../utils/fileUtils';
+import { createSamplePdfFiles } from '../utils/sampleGenerator';
+
+type PdfMode = 'merge' | 'split';
+
+interface PdfFileEntry {
+  id: string;
+  file: File;
+  pageCount: number;
+}
+
+interface MergeSplitPdfToolProps {
+  onBack: () => void;
+}
+
+function parsePageRanges(input: string, maxPages: number): number[] {
+  const result = new Set<number>();
+  const parts = input.split(',');
+  for (const rawPart of parts) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    if (part.includes('-')) {
+      const [startStr, endStr] = part.split('-');
+      const start = Math.max(1, parseInt(startStr.trim(), 10));
+      const end = Math.min(maxPages, parseInt(endStr.trim(), 10));
+      if (!Number.isNaN(start) && !Number.isNaN(end) && start <= end) {
+        for (let p = start; p <= end; p++) result.add(p);
+      }
+    } else {
+      const p = parseInt(part, 10);
+      if (!Number.isNaN(p) && p >= 1 && p <= maxPages) {
+        result.add(p);
+      }
+    }
+  }
+  return Array.from(result).sort((a, b) => a - b);
+}
+
+const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
+  const [mode, setMode] = useState<PdfMode>('merge');
+
+  // Merge state
+  const [mergeList, setMergeList] = useState<PdfFileEntry[]>([]);
+
+  // Split state
+  const [splitEntry, setSplitEntry] = useState<PdfFileEntry | null>(null);
+  const [rangeText, setRangeText] = useState<string>('1-2');
+  const [selectedPages, setSelectedPages] = useState<number[]>([1, 2]);
+
+  const [isWorking, setIsWorking] = useState(false);
+  const [queueProgress, setQueueProgress] = useState<{ current: number; total: number } | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [loadingSample, setLoadingSample] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const mergeInputRef = useRef<HTMLInputElement>(null);
+  const splitInputRef = useRef<HTMLInputElement>(null);
+
+  const inspectPdfFile = async (file: File): Promise<PdfFileEntry> => {
+    const buf = await file.arrayBuffer();
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: false });
+    return {
+      id: `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      file,
+      pageCount: doc.getPageCount(),
+    };
+  };
+
+  const handleMergeFiles = async (incoming: FileList | File[]) => {
+    setErrorMsg(null);
+    setStatusMessage(null);
+    const pdfs = Array.from(incoming).filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    if (pdfs.length === 0) {
+      setErrorMsg('Please select valid PDF files.');
+      return;
+    }
+
+    try {
+      const entries: PdfFileEntry[] = [];
+      for (const f of pdfs) {
+        entries.push(await inspectPdfFile(f));
+      }
+      setMergeList((prev) => [...prev, ...entries]);
+    } catch {
+      setErrorMsg('One or more PDFs could not be read (encrypted PDFs are not supported).');
+    }
+  };
+
+  const handleSplitFile = async (file: File) => {
+    setErrorMsg(null);
+    setStatusMessage(null);
+    try {
+      const entry = await inspectPdfFile(file);
+      setSplitEntry(entry);
+      const initial = Array.from({ length: Math.min(2, entry.pageCount) }, (_, i) => i + 1);
+      setSelectedPages(initial);
+      setRangeText(initial.length > 1 ? `1-${initial.length}` : '1');
+    } catch {
+      setErrorMsg('Could not read this PDF file.');
+    }
+  };
+
+  const handleTrySample = async () => {
+    setLoadingSample(true);
+    setErrorMsg(null);
+    try {
+      const samples = await createSamplePdfFiles();
+      if (mode === 'merge') {
+        await handleMergeFiles(samples);
+      } else {
+        await handleSplitFile(samples[0]);
+      }
+    } catch {
+      setErrorMsg('Failed to generate sample PDFs.');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
+
+  const moveMergeItem = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= mergeList.length) return;
+    setMergeList((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleRunMerge = async () => {
+    if (mergeList.length < 2) {
+      setErrorMsg('Add at least 2 PDF files to merge.');
+      return;
+    }
+    setIsWorking(true);
+    setErrorMsg(null);
+    setStatusMessage(null);
+
+    try {
+      const mergedDoc = await PDFDocument.create();
+      for (let i = 0; i < mergeList.length; i++) {
+        setQueueProgress({ current: i + 1, total: mergeList.length });
+        const buf = await mergeList[i].file.arrayBuffer();
+        const srcDoc = await PDFDocument.load(buf);
+        const copiedPages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+        copiedPages.forEach((p) => mergedDoc.addPage(p));
+        await new Promise((r) => setTimeout(r, 12));
+      }
+
+      const bytes = await mergedDoc.save();
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      const blob = new Blob([copy], { type: 'application/pdf' });
+      downloadBlob(blob, 'pixelvault-merged.pdf');
+      setStatusMessage(
+        `Merged ${mergeList.length} PDFs (${mergedDoc.getPageCount()} pages · ${formatBytes(blob.size)}).`
+      );
+    } catch {
+      setErrorMsg('Error merging PDFs. Please ensure none are password-protected.');
+    } finally {
+      setIsWorking(false);
+      setQueueProgress(null);
+    }
+  };
+
+  const handleRangeInputChange = (val: string) => {
+    setRangeText(val);
+    if (splitEntry) {
+      setSelectedPages(parsePageRanges(val, splitEntry.pageCount));
+    }
+  };
+
+  const togglePageChip = (pageNum: number) => {
+    setSelectedPages((prev) => {
+      const next = prev.includes(pageNum)
+        ? prev.filter((p) => p !== pageNum)
+        : [...prev, pageNum].sort((a, b) => a - b);
+      setRangeText(next.join(', '));
+      return next;
+    });
+  };
+
+  const handleExtractSinglePdf = async () => {
+    if (!splitEntry || selectedPages.length === 0) {
+      setErrorMsg('Select at least 1 page to extract.');
+      return;
+    }
+    setIsWorking(true);
+    setErrorMsg(null);
+    setStatusMessage(null);
+
+    try {
+      const buf = await splitEntry.file.arrayBuffer();
+      const srcDoc = await PDFDocument.load(buf);
+      const outDoc = await PDFDocument.create();
+      const zeroIndices = selectedPages.map((p) => p - 1);
+      const copied = await outDoc.copyPages(srcDoc, zeroIndices);
+      copied.forEach((p) => outDoc.addPage(p));
+
+      const bytes = await outDoc.save();
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      const blob = new Blob([copy], { type: 'application/pdf' });
+      downloadBlob(blob, `${stripExtension(splitEntry.file.name)}-extracted.pdf`);
+      setStatusMessage(
+        `Extracted ${selectedPages.length} ${selectedPages.length === 1 ? 'page' : 'pages'} (${formatBytes(blob.size)}).`
+      );
+    } catch {
+      setErrorMsg('Could not extract selected pages.');
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
+  const handleSplitAllToZip = async () => {
+    if (!splitEntry || selectedPages.length === 0) {
+      setErrorMsg('Select at least 1 page to split.');
+      return;
+    }
+    setIsWorking(true);
+    setErrorMsg(null);
+    setStatusMessage(null);
+
+    try {
+      const buf = await splitEntry.file.arrayBuffer();
+      const srcDoc = await PDFDocument.load(buf);
+      const zip = new JSZip();
+      const base = stripExtension(splitEntry.file.name);
+
+      for (let i = 0; i < selectedPages.length; i++) {
+        setQueueProgress({ current: i + 1, total: selectedPages.length });
+        const pageNum = selectedPages[i];
+        const singleDoc = await PDFDocument.create();
+        const [copied] = await singleDoc.copyPages(srcDoc, [pageNum - 1]);
+        singleDoc.addPage(copied);
+        const bytes = await singleDoc.save();
+        zip.file(`${base}-page-${pageNum}.pdf`, bytes);
+        await new Promise((r) => setTimeout(r, 10));
+      }
+
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(zipBlob, `${base}-split-pages.zip`);
+      setStatusMessage(`Split ${selectedPages.length} pages into a ZIP (${formatBytes(zipBlob.size)}).`);
+    } catch {
+      setErrorMsg('Could not split PDF pages.');
+    } finally {
+      setIsWorking(false);
+      setQueueProgress(null);
+    }
+  };
+
+  return (
+    <ToolShell
+      title="Merge & Split PDF"
+      subtitle="Combine multiple PDFs or extract specific page ranges locally using pdf-lib."
+      accentColor="rose"
+      onBack={onBack}
+      onLoadSample={handleTrySample}
+      sampleLabel={mode === 'merge' ? 'Try Sample PDFs' : 'Try Sample PDF'}
+      loadingSample={loadingSample}
+    >
+      {/* Mode Switch */}
+      <div className="inline-flex p-1 rounded-xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('merge');
+            setErrorMsg(null);
+            setStatusMessage(null);
+          }}
+          className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            mode === 'merge'
+              ? 'bg-rose-500 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Merge PDFs</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('split');
+            setErrorMsg(null);
+            setStatusMessage(null);
+          }}
+          className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            mode === 'split'
+              ? 'bg-rose-500 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Scissors className="w-4 h-4" />
+          <span>Split / Extract</span>
+        </button>
+      </div>
+
+      {mode === 'merge' ? (
+        <div className="space-y-4">
+          <input
+            ref={mergeInputRef}
+            type="file"
+            multiple
+            accept="application/pdf"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) handleMergeFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer.files.length > 0) handleMergeFiles(e.dataTransfer.files);
+            }}
+            className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-6 text-center"
+          >
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                <Upload className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
+                  Select 2 or more PDF files to merge
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Reorder documents before combining into one clean PDF.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => mergeInputRef.current?.click()}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Add PDF Files</span>
+              </button>
+            </div>
+          </div>
+
+          {mergeList.length > 0 && (
+            <>
+              <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+                {mergeList.map((entry, idx) => (
+                  <div key={entry.id} className="p-3.5 sm:px-5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {entry.file.name}
+                        </p>
+                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                          {entry.pageCount} {entry.pageCount === 1 ? 'page' : 'pages'} · {formatBytes(entry.file.size)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveMergeItem(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label="Move PDF up"
+                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveMergeItem(idx, 1)}
+                        disabled={idx === mergeList.length - 1}
+                        aria-label="Move PDF down"
+                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMergeList((prev) => prev.filter((x) => x.id !== entry.id))}
+                        aria-label="Remove PDF"
+                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMergeList([])}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Clear All
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRunMerge}
+                  disabled={isWorking || mergeList.length < 2}
+                  className="min-h-[48px] px-6 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>
+                    {isWorking
+                      ? 'Merging…'
+                      : `Merge ${mergeList.length} PDFs (${mergeList.reduce((a, b) => a + b.pageCount, 0)} pages)`}
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <input
+            ref={splitInputRef}
+            type="file"
+            accept="application/pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleSplitFile(f);
+              e.target.value = '';
+            }}
+          />
+
+          {!splitEntry ? (
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = e.dataTransfer.files?.[0];
+                if (f) handleSplitFile(f);
+              }}
+              className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center"
+            >
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <Scissors className="w-6 h-6" />
+                </div>
+                <div>
+                  <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+                    Upload a PDF to split or extract pages
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Pick exact page ranges (e.g. 1-3, 5) or tap individual pages.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => splitInputRef.current?.click()}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Select PDF</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {splitEntry.file.name}
+                    </p>
+                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      {splitEntry.pageCount} total pages · {formatBytes(splitEntry.file.size)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => splitInputRef.current?.click()}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Change PDF
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="page-range-input" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Page Range to Extract (e.g. 1-3, 5)
+                </label>
+                <input
+                  id="page-range-input"
+                  type="text"
+                  value={rangeText}
+                  onChange={(e) => handleRangeInputChange(e.target.value)}
+                  placeholder={`1-${splitEntry.pageCount}`}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+
+              {/* Interactive Page Tap Grid */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>Or tap pages to select ({selectedPages.length} selected)</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const all = Array.from({ length: splitEntry.pageCount }, (_, i) => i + 1);
+                        setSelectedPages(all);
+                        setRangeText(`1-${splitEntry.pageCount}`);
+                      }}
+                      className="text-rose-600 dark:text-rose-400 font-semibold hover:underline"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPages([]);
+                        setRangeText('');
+                      }}
+                      className="text-slate-500 hover:underline"
+                    >
+                      None
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2 max-h-48 overflow-y-auto pr-1">
+                  {Array.from({ length: splitEntry.pageCount }, (_, i) => i + 1).map((p) => {
+                    const active = selectedPages.includes(p);
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => togglePageChip(p)}
+                        className={`min-h-[42px] rounded-xl border font-mono text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-rose-500 bg-rose-500 text-white'
+                            : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        P.{p}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleExtractSinglePdf}
+                  disabled={isWorking || selectedPages.length === 0}
+                  className="min-h-[48px] flex-1 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Extract as 1 PDF ({selectedPages.length}p)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSplitAllToZip}
+                  disabled={isWorking || selectedPages.length === 0}
+                  className="min-h-[48px] flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Archive className="w-4 h-4" />
+                  <span>Split Each Page (.zip)</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {isWorking && queueProgress && (
+        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3">
+          <Loader2 className="w-5 h-5 text-rose-500 animate-spin shrink-0" />
+          <div className="flex-1">
+            <div className="flex justify-between text-xs sm:text-sm font-medium">
+              <span>Processing {queueProgress.current} of {queueProgress.total}…</span>
+              <span className="font-mono tabular-nums">
+                {Math.round((queueProgress.current / queueProgress.total) * 100)}%
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+          <span className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">{statusMessage}</span>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300">
+          {errorMsg}
+        </div>
+      )}
+    </ToolShell>
+  );
+};
+
+export default MergeSplitPdfTool;

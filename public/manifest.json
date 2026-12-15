@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "PixelVault — Offline Image & PDF Suite",
+  "short_name": "PixelVault",
+  "description": "100% local browser image compressor, Indian exam photo & signature kit, PDF tools, and social cropper.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0B0F19",
+  "background_color": "#0B0F19",
+  "orientation": "portrait-primary",
+  "categories": ["utilities", "productivity", "photo"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
