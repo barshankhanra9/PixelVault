@@ -1,4 +1,10 @@
-import { HOME_SEO, PRIVACY_SEO, ToolMeta, getToolByPath } from '../types/tools';
+import {
+  EXAM_PRESETS_SEO,
+  HOME_SEO,
+  PRIVACY_SEO,
+  ToolMeta,
+  getToolByPath,
+} from '../types/tools';
 
 function setMetaTag(selector: string, attr: 'name' | 'property', key: string, value: string) {
   let el = document.querySelector<HTMLMetaElement>(selector);
@@ -95,6 +101,10 @@ export function applyRouteSeo(pathname: string): void {
     title = tool.seoTitle;
     description = tool.seoDescription;
     ogImagePath = tool.ogImage;
+  } else if (cleanPath === '/exam-presets') {
+    title = EXAM_PRESETS_SEO.title;
+    description = EXAM_PRESETS_SEO.description;
+    ogImagePath = EXAM_PRESETS_SEO.ogImage;
   } else if (cleanPath === '/privacy') {
     title = PRIVACY_SEO.title;
     description = PRIVACY_SEO.description;

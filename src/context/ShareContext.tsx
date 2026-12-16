@@ -1,5 +1,11 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
-import { HOME_SEO, ToolMeta, getToolById, getToolByPath } from '../types/tools';
+import {
+  EXAM_PRESETS_SEO,
+  HOME_SEO,
+  ToolMeta,
+  getToolById,
+  getToolByPath,
+} from '../types/tools';
 
 export interface SharePayload {
   title: string;
@@ -35,6 +41,15 @@ function buildSharePayload(toolId?: ToolMeta['id'] | null): SharePayload {
       message: tool.shareMessage,
       url: `${origin}${tool.path}`,
       tool,
+    };
+  }
+
+  if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/exam-presets') {
+    return {
+      title: EXAM_PRESETS_SEO.title,
+      message: EXAM_PRESETS_SEO.shareMessage,
+      url: `${origin}/exam-presets`,
+      tool: null,
     };
   }
 

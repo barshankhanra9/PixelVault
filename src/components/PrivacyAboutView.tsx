@@ -1,8 +1,11 @@
 import React from 'react';
 import { Cpu, HardDrive, Lock, ShieldCheck, Smartphone, WifiOff } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const PrivacyAboutView: React.FC = () => {
+  const { t } = useLanguage();
+
   const pillars = [
     {
       icon: Lock,
@@ -16,8 +19,8 @@ export const PrivacyAboutView: React.FC = () => {
     },
     {
       icon: HardDrive,
-      title: 'Budget-Phone Memory Safety',
-      body: 'Large batches are queued sequentially one file at a time, and temporary object URLs are revoked immediately after download to prevent RAM spikes.',
+      title: 'IndexedDB & Memory Safety',
+      body: 'Your last 5 processed outputs stay inside local IndexedDB only, and temporary object URLs are revoked immediately to prevent RAM spikes on budget phones.',
     },
     {
       icon: WifiOff,
@@ -33,13 +36,13 @@ export const PrivacyAboutView: React.FC = () => {
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="w-4 h-4" />
-              <span>Local-First Architecture</span>
+              <span>{t.privacyPage.badge}</span>
             </div>
             <h1 className="font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white">
-              Privacy by Design — Nothing Leaves Your Device
+              {t.privacyPage.title}
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              PixelVault was built for sensitive personal documents like exam applications, identity cards, and private PDFs. Every byte is processed inside your browser sandbox.
+              {t.privacyPage.subtitle}
             </p>
           </div>
           <div className="shrink-0">
@@ -77,15 +80,15 @@ export const PrivacyAboutView: React.FC = () => {
           </div>
           <div>
             <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
-              Verify Offline Mode Yourself
+              {t.privacyPage.verifyTitle}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Turn on Airplane Mode or disconnect Wi-Fi — all twelve tools continue running at full speed.
+              {t.privacyPage.verifyBody}
             </p>
           </div>
         </div>
         <span className="text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          0 network uploads
+          {t.privacyPage.verifyMetric}
         </span>
       </section>
     </div>

@@ -1,23 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
   FileCheck2,
+  GraduationCap,
   ImagePlus,
   PenTool,
   Play,
+  RotateCcw,
   Upload,
   UserSquare2,
 } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
 import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
 import { ToolShell } from '../components/ToolShell';
+import { useLanguage } from '../context/LanguageContext';
+import { ExamPortalPreset, getExamPortalPresetById } from '../data/examPresets';
 import {
   canvasToBlob,
   compressCanvasToTargetKB,
   decodeImageFast,
   downloadBlob,
   formatBytes,
+  recordProcessedOutput,
   stripExtension,
   yieldFrame,
 } from '../utils/fileUtils';
@@ -40,41 +45,61 @@ interface ExamPresetConfig {
   description: string;
 }
 
-const EXAM_PRESETS: ExamPresetConfig[] = [
-  {
-    id: 'passport',
-    label: 'Passport Photo',
-    rangeLabel: '20–50 KB',
-    minKB: 20,
-    maxKB: 50,
-    targetKB: 42,
-    defaultW: 413,
-    defaultH: 531,
-    description: '3.5 × 4.5 cm (SSC, UPSC, IBPS, NEET)',
-  },
-  {
-    id: 'signature',
-    label: 'Signature',
-    rangeLabel: '10–20 KB',
-    minKB: 10,
-    maxKB: 20,
-    targetKB: 16,
-    defaultW: 420,
-    defaultH: 180,
-    description: 'Pure #FFFFFF paper + crisp blue/black ink',
-  },
-  {
-    id: 'document',
-    label: 'PAN / Aadhaar Doc',
-    rangeLabel: '< 200 KB',
-    minKB: 0,
-    maxKB: 200,
-    targetKB: 185,
-    defaultW: 1200,
-    defaultH: 0,
-    description: 'Crisp document scan under 200 KB',
-  },
-];
+function buildExamPresets(
+  portal: ExamPortalPreset | null,
+  labels: {
+    passportLabel: string;
+    passportDesc: string;
+    signatureLabel: string;
+    signatureDesc: string;
+    documentLabel: string;
+    documentDesc: string;
+  }
+): ExamPresetConfig[] {
+  return [
+    {
+      id: 'passport',
+      label: labels.passportLabel,
+      rangeLabel: portal
+        ? `${portal.photo.minKB}–${portal.photo.maxKB} KB`
+        : '20–50 KB',
+      minKB: portal ? portal.photo.minKB : 20,
+      maxKB: portal ? portal.photo.maxKB : 50,
+      targetKB: portal ? portal.photo.targetKB : 42,
+      defaultW: portal ? portal.photo.widthPx : 413,
+      defaultH: portal ? portal.photo.heightPx : 531,
+      description: portal
+        ? `${portal.photo.dimensionsCm} · ${portal.photo.dimensionsPx}`
+        : labels.passportDesc,
+    },
+    {
+      id: 'signature',
+      label: labels.signatureLabel,
+      rangeLabel: portal
+        ? `${portal.signature.minKB}–${portal.signature.maxKB} KB`
+        : '10–20 KB',
+      minKB: portal ? portal.signature.minKB : 10,
+      maxKB: portal ? portal.signature.maxKB : 20,
+      targetKB: portal ? portal.signature.targetKB : 16,
+      defaultW: portal ? portal.signature.widthPx : 420,
+      defaultH: portal ? portal.signature.heightPx : 180,
+      description: portal
+        ? `${portal.signature.dimensionsCm} · ${portal.signature.dimensionsPx}`
+        : labels.signatureDesc,
+    },
+    {
+      id: 'document',
+      label: labels.documentLabel,
+      rangeLabel: '< 200 KB',
+      minKB: 0,
+      maxKB: 200,
+      targetKB: 185,
+      defaultW: 1200,
+      defaultH: 0,
+      description: labels.documentDesc,
+    },
+  ];
+}
 
 function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): void {
   if (strengthPct <= 0) return;
@@ -154,14 +179,40 @@ function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): voi
 
 interface ExamKitToolProps {
   onBack: () => void;
+  portalPresetId?: string | null;
+  onOpenPresets?: () => void;
+  onClearPortal?: () => void;
 }
 
-const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
+const ExamKitTool: React.FC<ExamKitToolProps> = ({
+  onBack,
+  portalPresetId,
+  onOpenPresets,
+  onClearPortal,
+}) => {
+  const { t } = useLanguage();
+  const activePortal = useMemo(() => getExamPortalPresetById(portalPresetId), [portalPresetId]);
+
+  const examPresets = useMemo(
+    () =>
+      buildExamPresets(activePortal, {
+        passportLabel: t.examKit.passportLabel,
+        passportDesc: t.examKit.passportDesc,
+        signatureLabel: t.examKit.signatureLabel,
+        signatureDesc: t.examKit.signatureDesc,
+        documentLabel: t.examKit.documentLabel,
+        documentDesc: t.examKit.documentDesc,
+      }),
+    [activePortal, t]
+  );
+
   const [presetId, setPresetId] = useState<ExamPresetId>('passport');
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
 
-  const [addNameDateStrip, setAddNameDateStrip] = useState<boolean>(true);
+  const [addNameDateStrip, setAddNameDateStrip] = useState<boolean>(
+    activePortal ? activePortal.photo.nameDateRequired : true
+  );
   const [candidateName, setCandidateName] = useState<string>('AARAV SHARMA');
   const [photoDate, setPhotoDate] = useState<string>('15-12-2026');
   const [paperFixStrength, setPaperFixStrength] = useState<number>(75);
@@ -183,6 +234,12 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
   const previewUrlRef = useRef<string | null>(null);
   const sourceUrlRef = useRef<string | null>(null);
   const processRunRef = useRef(0);
+
+  useEffect(() => {
+    if (activePortal) {
+      setAddNameDateStrip(activePortal.photo.nameDateRequired);
+    }
+  }, [activePortal]);
 
   useEffect(() => {
     return () => {
@@ -236,7 +293,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
     setProgressState({ percent: 0, stage: 'Initializing…' });
     await yieldFrame(16);
 
-    const preset = EXAM_PRESETS.find((p) => p.id === presetId) ?? EXAM_PRESETS[0];
+    const preset = examPresets.find((p) => p.id === presetId) ?? examPresets[0];
 
     try {
       setProgressState({ percent: 12, stage: 'Decoding image…' });
@@ -453,6 +510,9 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
       setOutputBlob(result.blob);
       setOutDims({ w: result.width, h: result.height });
       setJustCompletedMs(Math.round(performance.now() - startTime));
+
+      const base = sourceFile ? stripExtension(sourceFile.name) : 'exam-upload';
+      recordProcessedOutput(result.blob, `${base}-${presetId}.jpg`, t.examKit.title);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to process exam image.');
     } finally {
@@ -462,7 +522,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
     }
   };
 
-  const activePreset = EXAM_PRESETS.find((p) => p.id === presetId) ?? EXAM_PRESETS[0];
+  const activePreset = examPresets.find((p) => p.id === presetId) ?? examPresets[0];
   const outputKB = outputBlob ? outputBlob.size / 1024 : 0;
   const isInPortalRange =
     outputBlob !== null &&
@@ -472,18 +532,20 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
   const handleDownload = () => {
     if (!outputBlob) return;
     const base = sourceFile ? stripExtension(sourceFile.name) : 'exam-upload';
-    downloadBlob(outputBlob, `${base}-${presetId}.jpg`);
+    downloadBlob(outputBlob, `${base}-${presetId}.jpg`, { toolLabel: t.examKit.title });
   };
 
   return (
     <ToolShell
       toolId="exam-kit"
-      title="Indian Exam Photo & Signature Kit"
-      subtitle="Format Passport photos, Signatures & ID scans to exact SSC, UPSC & PAN limits."
+      title={t.examKit.title}
+      subtitle={t.examKit.subtitle}
       accentColor="amber"
       onBack={onBack}
       onLoadSample={() => loadSampleForPreset(presetId)}
-      sampleLabel={presetId === 'passport' ? 'Try Sample Photo' : 'Try Sample Signature'}
+      sampleLabel={
+        presetId === 'passport' ? t.examKit.trySamplePhoto : t.examKit.trySampleSignature
+      }
       loadingSample={loadingSample}
     >
       <input
@@ -498,9 +560,47 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
         }}
       />
 
+      {/* Loaded Portal Preset Strip (when launched from /exam-presets) */}
+      {activePortal && (
+        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+            <div className="min-w-0 text-xs sm:text-sm">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {t.examKit.loadedPreset}: {activePortal.name}
+              </span>
+              <span className="text-slate-600 dark:text-slate-300 ml-2 font-mono text-[11px] sm:text-xs">
+                {activePreset.defaultW}×{activePreset.defaultH || 'auto'} px · {activePreset.rangeLabel}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenPresets && (
+              <button
+                type="button"
+                onClick={onOpenPresets}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-white/80 dark:bg-[#131A2A] text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 whitespace-nowrap"
+              >
+                {t.examKit.switchPortal}
+              </button>
+            )}
+            {onClearPortal && (
+              <button
+                type="button"
+                onClick={onClearPortal}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#131A2A] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t.examKit.resetDefault}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* One-Tap Portal Presets */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {EXAM_PRESETS.map((preset) => {
+        {examPresets.map((preset) => {
           const active = preset.id === presetId;
           const Icon =
             preset.id === 'passport'
@@ -520,17 +620,17 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
                       active ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
                     }`}
                   />
-                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
                     {preset.label}
                   </span>
                 </div>
-                <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
                   {preset.rangeLabel}
                 </span>
               </div>
@@ -558,10 +658,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
             </div>
             <div>
               <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
-                Upload your {activePreset.label.toLowerCase()}
+                {t.examKit.uploadPrefix} {activePreset.label}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Configure Name/DOP strip or paper cleanup before generating your portal JPG.
+                {t.examKit.uploadHint}
               </p>
             </div>
             <button
@@ -570,7 +670,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
             >
               <ImagePlus className="w-4 h-4" />
-              <span>Select Photo</span>
+              <span>{t.examKit.selectPhoto}</span>
             </button>
           </div>
         </div>
@@ -592,10 +692,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                        Add Name &amp; Date Strip
+                        {t.examKit.addNameDateStrip}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Adds a crisp white label strip at the bottom
+                        {t.examKit.addNameDateDesc}
                       </p>
                     </div>
                     <button
@@ -622,7 +722,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                           htmlFor="exam-name"
                           className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
                         >
-                          Candidate Name
+                          {t.examKit.candidateName}
                         </label>
                         <input
                           id="exam-name"
@@ -639,7 +739,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                           htmlFor="exam-date"
                           className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
                         >
-                          Date of Photo (DOP)
+                          {t.examKit.photoDate}
                         </label>
                         <input
                           id="exam-date"
@@ -664,10 +764,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                         htmlFor="paper-fixer"
                         className="text-sm font-semibold text-slate-900 dark:text-white"
                       >
-                        Clean White Paper Fixer
+                        {t.examKit.paperFixer}
                       </label>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Turns grey shadows into pure #FFFFFF while keeping blue/black ink dark
+                        {t.examKit.paperFixerDesc}
                       </p>
                     </div>
                     <span className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
@@ -701,10 +801,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                   <Play className="w-4 h-4 fill-current" />
                   <span>
                     {isProcessing
-                      ? 'Generating Exam JPG…'
+                      ? t.examKit.generatingBtn
                       : outputBlob
-                      ? `Regenerate ${activePreset.label}`
-                      : `Generate ${activePreset.label}`}
+                      ? `${t.examKit.regenerateBtn} ${activePreset.label}`
+                      : `${t.examKit.generateBtn} ${activePreset.label}`}
                   </span>
                 </button>
 
@@ -714,7 +814,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                     onClick={() => fileInputRef.current?.click()}
                     className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
                   >
-                    Change Photo
+                    {t.examKit.changePhoto}
                   </button>
                   {outputBlob && (
                     <button
@@ -724,7 +824,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                       className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
                     >
                       <Download className="w-4 h-4" />
-                      <span>Download JPG</span>
+                      <span>{t.examKit.downloadJpg}</span>
                     </button>
                   )}
                 </div>

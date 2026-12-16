@@ -2,13 +2,19 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Loader2, Lock, Search, Share2, ShieldCheck, X } from 'lucide-react';
 import { BottomNav } from './components/BottomNav';
+import { ExamPresetsView } from './components/ExamPresetsView';
 import { Header } from './components/Header';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyAboutView } from './components/PrivacyAboutView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { PwaUpdateToast } from './components/PwaUpdateToast';
+import { RecentFilesDrawer, RecentFilesView } from './components/RecentFilesView';
 import { ShareModal } from './components/ShareModal';
 import { ToolCard } from './components/ToolCard';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { RecentVaultProvider } from './context/RecentVaultContext';
 import { ShareProvider, useShare } from './context/ShareContext';
+import { ExamPortalPreset } from './data/examPresets';
 import {
   HomeFilterId,
   NavTab,
@@ -31,6 +37,7 @@ const PdfToImagesTool = lazy(() => import('./tools/PdfToImagesTool'));
 const QrStudioTool = lazy(() => import('./tools/QrStudioTool'));
 const SocialCropperTool = lazy(() => import('./tools/SocialCropperTool'));
 const WatermarkPrivacyTool = lazy(() => import('./tools/WatermarkPrivacyTool'));
+const BulkRenamerTool = lazy(() => import('./tools/BulkRenamerTool'));
 
 function ToolLoadingFallback() {
   return (
@@ -45,40 +52,33 @@ function ToolLoadingFallback() {
 
 const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
 
-const HOME_FILTERS: { id: HomeFilterId; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'popular', label: 'Popular' },
-  { id: 'exam', label: 'Exam Kit' },
-  { id: 'pdf', label: 'PDF Suite' },
-  { id: 'image-qr', label: 'Image & QR' },
-];
-
-const HERO_TRUST_PILLS = [
-  '⚡ < 1.5s Local Speed',
-  '🔒 Zero Server Uploads',
-  '📱 Offline PWA',
-];
-
-function resolveRouteState(pathname: string): { tab: NavTab; tool: ToolId | null } {
+function resolveRouteState(
+  pathname: string,
+  searchStr = ''
+): { tab: NavTab; tool: ToolId | null; portalId: string | null } {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(searchStr);
+  const portalId = params.get('portal');
+
   const matchedTool = getToolByPath(clean);
   if (matchedTool) {
-    const tab: NavTab =
-      matchedTool.id === 'exam-kit'
-        ? 'exam'
-        : matchedTool.tab === 'pdf'
-        ? 'pdf'
-        : 'all';
-    return { tab, tool: matchedTool.id };
+    return { tab: 'all', tool: matchedTool.id, portalId };
+  }
+  if (clean === '/exam-presets') {
+    return { tab: 'exam-presets', tool: null, portalId: null };
+  }
+  if (clean === '/recent') {
+    return { tab: 'recent', tool: null, portalId: null };
   }
   if (clean === '/privacy') {
-    return { tab: 'privacy', tool: null };
+    return { tab: 'privacy', tool: null, portalId: null };
   }
-  return { tab: 'all', tool: null };
+  return { tab: 'all', tool: null, portalId: null };
 }
 
 function PixelVaultShell() {
   const { openShareForTool } = useShare();
+  const { t } = useLanguage();
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
@@ -91,17 +91,36 @@ function PixelVaultShell() {
 
   const initialRoute =
     typeof window !== 'undefined'
-      ? resolveRouteState(window.location.pathname)
-      : { tab: 'all' as NavTab, tool: null as ToolId | null };
+      ? resolveRouteState(window.location.pathname, window.location.search)
+      : { tab: 'all' as NavTab, tool: null as ToolId | null, portalId: null as string | null };
 
   const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
   const [activeTool, setActiveTool] = useState<ToolId | null>(initialRoute.tool);
+  const [selectedPortalId, setSelectedPortalId] = useState<string | null>(initialRoute.portalId);
   const [homeFilter, setHomeFilter] = useState<HomeFilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const homeFilters: { id: HomeFilterId; label: string }[] = useMemo(
+    () => [
+      { id: 'all', label: t.filters.all },
+      { id: 'popular', label: t.filters.popular },
+      { id: 'exam', label: t.filters.exam },
+      { id: 'pdf', label: t.filters.pdf },
+      { id: 'image-qr', label: t.filters.imageQr },
+    ],
+    [t]
+  );
+
+  const heroTrustMarkers = useMemo(
+    () => [t.hero.trustSpeed, t.hero.trustZeroUploads, t.hero.trustOfflinePwa],
+    [t]
+  );
 
   const syncSeoForState = useCallback((tool: ToolId | null, tab: NavTab) => {
     if (tool) {
       applyRouteSeo(getToolById(tool).path);
+    } else if (tab === 'exam-presets') {
+      applyRouteSeo('/exam-presets');
     } else if (tab === 'privacy') {
       applyRouteSeo('/privacy');
     } else {
@@ -115,9 +134,10 @@ function PixelVaultShell() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const next = resolveRouteState(window.location.pathname);
+      const next = resolveRouteState(window.location.pathname, window.location.search);
       setActiveTab(next.tab);
       setActiveTool(next.tool);
+      setSelectedPortalId(next.portalId);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -141,8 +161,11 @@ function PixelVaultShell() {
   }, [theme]);
 
   const pushPath = (targetPath: string) => {
-    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
+    if (typeof window !== 'undefined') {
+      const currentFull = `${window.location.pathname}${window.location.search}`;
+      if (currentFull !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
     }
   };
 
@@ -152,16 +175,16 @@ function PixelVaultShell() {
 
   const handleSelectTab = (tab: NavTab) => {
     setActiveTab(tab);
+    setActiveTool(null);
     setSearchQuery('');
-    if (tab === 'exam') {
-      setActiveTool('exam-kit');
-      pushPath(getToolById('exam-kit').path);
+    if (tab === 'exam-presets') {
+      pushPath('/exam-presets');
+    } else if (tab === 'recent') {
+      pushPath('/recent');
     } else if (tab === 'privacy') {
-      setActiveTool(null);
       pushPath('/privacy');
     } else {
-      setActiveTool(null);
-      setHomeFilter(tab === 'pdf' ? 'pdf' : 'all');
+      setHomeFilter('all');
       pushPath('/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -170,51 +193,55 @@ function PixelVaultShell() {
   const handleOpenTool = (id: ToolId) => {
     const meta = getToolById(id);
     setActiveTool(id);
-    if (id === 'exam-kit') {
-      setActiveTab('exam');
-    } else if (meta.tab === 'pdf') {
-      setActiveTab('pdf');
-    } else {
-      setActiveTab('all');
+    setActiveTab('all');
+    if (id !== 'exam-kit') {
+      setSelectedPortalId(null);
     }
     pushPath(meta.path);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleUseExamPreset = (preset: ExamPortalPreset) => {
+    setSelectedPortalId(preset.id);
+    setActiveTool('exam-kit');
+    setActiveTab('all');
+    pushPath(`/exam-photo-resizer?portal=${encodeURIComponent(preset.id)}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleBackFromTool = () => {
     setActiveTool(null);
-    if (activeTab === 'exam') {
-      setActiveTab('all');
-    }
+    setActiveTab('all');
     pushPath('/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const visibleTools = useMemo(() => {
     const baseList =
-      activeTab === 'pdf'
-        ? TOOLS_CATALOG.filter((t) => t.tab === 'pdf')
-        : homeFilter === 'all'
+      homeFilter === 'all'
         ? TOOLS_CATALOG
-        : TOOLS_CATALOG.filter((t) => t.filterGroups.includes(homeFilter));
+        : TOOLS_CATALOG.filter((tItem) => tItem.filterGroups.includes(homeFilter));
 
     const q = searchQuery.trim().toLowerCase();
     if (!q) return baseList;
 
     return baseList.filter((tool) => {
+      const localized = t.tools[tool.id];
       const haystack = [
         tool.title,
         tool.shortTitle,
         tool.description,
         tool.metaLabel,
         tool.categoryLabel,
+        localized?.title ?? '',
+        localized?.description ?? '',
         ...tool.searchKeywords,
       ]
         .join(' ')
         .toLowerCase();
       return q.split(/\s+/).every((token) => haystack.includes(token));
     });
-  }, [activeTab, homeFilter, searchQuery]);
+  }, [homeFilter, searchQuery, t]);
 
   const viewKey = activeTool ? `tool-${activeTool}` : `tab-${activeTab}`;
 
@@ -250,7 +277,17 @@ function PixelVaultShell() {
                   {activeTool === 'compressor' && (
                     <SmartCompressorTool onBack={handleBackFromTool} />
                   )}
-                  {activeTool === 'exam-kit' && <ExamKitTool onBack={handleBackFromTool} />}
+                  {activeTool === 'exam-kit' && (
+                    <ExamKitTool
+                      onBack={handleBackFromTool}
+                      portalPresetId={selectedPortalId}
+                      onOpenPresets={() => handleSelectTab('exam-presets')}
+                      onClearPortal={() => {
+                        setSelectedPortalId(null);
+                        pushPath('/exam-photo-resizer');
+                      }}
+                    />
+                  )}
                   {activeTool === 'doc-scanner' && (
                     <DocScannerTool onBack={handleBackFromTool} />
                   )}
@@ -279,7 +316,30 @@ function PixelVaultShell() {
                   {activeTool === 'watermark-privacy' && (
                     <WatermarkPrivacyTool onBack={handleBackFromTool} />
                   )}
+                  {activeTool === 'bulk-renamer' && (
+                    <BulkRenamerTool onBack={handleBackFromTool} />
+                  )}
                 </Suspense>
+              </motion.div>
+            ) : activeTab === 'exam-presets' ? (
+              <motion.div
+                key={viewKey}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: TRANSITION_EASE }}
+              >
+                <ExamPresetsView onUsePreset={handleUseExamPreset} />
+              </motion.div>
+            ) : activeTab === 'recent' ? (
+              <motion.div
+                key={viewKey}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: TRANSITION_EASE }}
+              >
+                <RecentFilesView onBrowseTools={() => handleSelectTab('all')} />
               </motion.div>
             ) : activeTab === 'privacy' ? (
               <motion.div
@@ -314,27 +374,25 @@ function PixelVaultShell() {
                   <div className="relative space-y-5">
                     <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
                       <div className="space-y-2.5 max-w-2xl">
-                        {/* 3-Pill Trust Strip */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          {HERO_TRUST_PILLS.map((label) => (
-                            <span
-                              key={label}
-                              className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                            >
-                              {label}
-                            </span>
+                        {/* Unboxed Trust Strip */}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                          {heroTrustMarkers.map((label, idx) => (
+                            <React.Fragment key={label}>
+                              {idx > 0 && (
+                                <span aria-hidden="true" className="text-slate-400">
+                                  ·
+                                </span>
+                              )}
+                              <span className="whitespace-nowrap">{label}</span>
+                            </React.Fragment>
                           ))}
                         </div>
 
                         <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slate-900 dark:text-white text-balance">
-                          {activeTab === 'pdf'
-                            ? 'Offline PDF Suite'
-                            : 'Private Image, Exam & PDF Tools — Right on Your Device'}
+                          {t.hero.title}
                         </h1>
                         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-                          {activeTab === 'pdf'
-                            ? 'Compress oversized PDFs, organize pages visually, merge documents, or convert certificates into size-capped PDFs locally.'
-                            : 'Compress to exact KB, prep SSC/UPSC exam forms, scan crooked documents, merge ID cards, generate QR codes & edit PDFs with zero uploads.'}
+                          {t.hero.subtitle}
                         </p>
                       </div>
 
@@ -351,8 +409,8 @@ function PixelVaultShell() {
                           type="search"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search tools... e.g. SSC 20KB, Merge PDF, QR"
-                          aria-label="Search PixelVault tools"
+                          placeholder={t.hero.searchPlaceholder}
+                          aria-label={t.hero.searchPlaceholder}
                           className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/90 dark:bg-[#0B0F19]/90 pl-10 pr-9 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow"
                         />
                         {searchQuery && (
@@ -367,33 +425,31 @@ function PixelVaultShell() {
                         )}
                       </div>
 
-                      {activeTab === 'all' && (
-                        <div
-                          role="tablist"
-                          aria-label="Filter tools by category"
-                          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-                        >
-                          {HOME_FILTERS.map((chip) => {
-                            const selected = homeFilter === chip.id;
-                            return (
-                              <button
-                                key={chip.id}
-                                type="button"
-                                role="tab"
-                                aria-selected={selected}
-                                onClick={() => setHomeFilter(chip.id)}
-                                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all active:scale-95 border ${
-                                  selected
-                                    ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow-sm'
-                                    : 'bg-white dark:bg-[#0B0F19] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                                }`}
-                              >
-                                {chip.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <div
+                        role="tablist"
+                        aria-label="Filter tools by category"
+                        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+                      >
+                        {homeFilters.map((chip) => {
+                          const selected = homeFilter === chip.id;
+                          return (
+                            <button
+                              key={chip.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={selected}
+                              onClick={() => setHomeFilter(chip.id)}
+                              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all active:scale-95 border ${
+                                selected
+                                  ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow-sm'
+                                  : 'bg-white dark:bg-[#0B0F19] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                              }`}
+                            >
+                              {chip.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -409,13 +465,10 @@ function PixelVaultShell() {
                   ) : (
                     <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
                       <p className="font-display font-bold text-base text-slate-900 dark:text-white">
-                        No tools matched &ldquo;{searchQuery}&rdquo;
+                        {t.hero.noMatches} &ldquo;{searchQuery}&rdquo;
                       </p>
                       <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                        Try keywords like <span className="font-mono">20KB</span>,{' '}
-                        <span className="font-mono">Aadhaar</span>,{' '}
-                        <span className="font-mono">PDF</span>, or{' '}
-                        <span className="font-mono">UPI QR</span>.
+                        {t.hero.noMatchesHint}
                       </p>
                       <button
                         type="button"
@@ -425,7 +478,7 @@ function PixelVaultShell() {
                         }}
                         className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition-all active:scale-95"
                       >
-                        Reset Filters
+                        {t.hero.resetFilters}
                       </button>
                     </div>
                   )}
@@ -435,9 +488,7 @@ function PixelVaultShell() {
                 <section className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200/90 dark:border-slate-800/90 px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                     <Lock className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>
-                      Files never leave your browser memory. Every tool runs sequentially offline with manual processing confirmation.
-                    </span>
+                    <span>{t.hero.trustStrip}</span>
                   </div>
                   <a
                     href="/privacy"
@@ -449,7 +500,7 @@ function PixelVaultShell() {
                     }}
                     className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap self-start sm:self-center active:scale-95 transition-transform"
                   >
-                    How privacy works →
+                    {t.hero.howPrivacyWorks}
                   </a>
                 </section>
               </motion.div>
@@ -462,7 +513,7 @@ function PixelVaultShell() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>PixelVault · 12 Tools · 100% Client-Side Processing</span>
+              <span>{t.hero.footerText}</span>
             </div>
             <button
               type="button"
@@ -470,12 +521,14 @@ function PixelVaultShell() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors active:scale-95"
             >
               <Share2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>{activeTool ? 'Share This Tool' : 'Share App'}</span>
+              <span>{activeTool ? t.header.shareTool : t.header.shareApp}</span>
             </button>
           </div>
         </footer>
 
         <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
+        <RecentFilesDrawer onBrowseTools={() => handleSelectTab('all')} />
+        <PwaUpdateToast />
         <OfflineIndicator />
         <ShareModal />
       </div>
@@ -485,8 +538,12 @@ function PixelVaultShell() {
 
 export default function App() {
   return (
-    <ShareProvider>
-      <PixelVaultShell />
-    </ShareProvider>
+    <LanguageProvider>
+      <RecentVaultProvider>
+        <ShareProvider>
+          <PixelVaultShell />
+        </ShareProvider>
+      </RecentVaultProvider>
+    </LanguageProvider>
   );
 }

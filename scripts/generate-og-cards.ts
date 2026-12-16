@@ -2,7 +2,13 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { Resvg } from '@resvg/resvg-js';
-import { HOME_SEO, SITE_URL, TOOLS_CATALOG, ToolCategory } from '../src/types/tools';
+import {
+  EXAM_PRESETS_SEO,
+  HOME_SEO,
+  SITE_URL,
+  TOOLS_CATALOG,
+  ToolCategory,
+} from '../src/types/tools';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -190,11 +196,20 @@ function main() {
     {
       filename: path.basename(HOME_SEO.ogImage),
       routePath: HOME_SEO.path,
-      categoryLabel: '12 OFFLINE UTILITIES',
+      categoryLabel: '13 OFFLINE UTILITIES',
       accentHex: '#10B981',
       title: HOME_SEO.ogTitle,
       subtitle: HOME_SEO.ogSubtitle,
       metaPill: 'ZERO UPLOADS · OFFLINE PWA',
+    },
+    {
+      filename: path.basename(EXAM_PRESETS_SEO.ogImage),
+      routePath: EXAM_PRESETS_SEO.path,
+      categoryLabel: 'EXAM PORTAL DIRECTORY',
+      accentHex: '#F59E0B',
+      title: EXAM_PRESETS_SEO.ogTitle,
+      subtitle: EXAM_PRESETS_SEO.ogSubtitle,
+      metaPill: 'UPSC · SSC · IBPS · NEET',
     },
     ...TOOLS_CATALOG.map((tool) => ({
       filename: path.basename(tool.ogImage),

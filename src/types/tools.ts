@@ -10,9 +10,10 @@ export type ToolId =
   | 'pdf-to-images'
   | 'qr-studio'
   | 'social-cropper'
-  | 'watermark-privacy';
+  | 'watermark-privacy'
+  | 'bulk-renamer';
 
-export type NavTab = 'all' | 'exam' | 'pdf' | 'privacy';
+export type NavTab = 'all' | 'exam-presets' | 'recent' | 'privacy';
 
 export type ToolCategory = 'image' | 'exam' | 'pdf' | 'social';
 
@@ -33,7 +34,7 @@ export interface ToolMeta {
   categoryLabel: string;
   metaLabel: string;
   badge?: 'POPULAR' | 'NEW';
-  tab: Exclude<NavTab, 'all' | 'privacy'> | 'all';
+  tab: 'exam' | 'pdf' | 'all';
   filterGroups: Exclude<HomeFilterId, 'all'>[];
   searchKeywords: string[];
   seoTitle: string;
@@ -50,14 +51,26 @@ export const SITE_URL = 'https://pixelvault.barshankhanra9.workers.dev';
 
 export const HOME_SEO = {
   path: '/',
-  title: 'PixelVault — 12 Offline Image, Exam & PDF Tools',
+  title: 'PixelVault — 13 Offline Image, Exam & PDF Tools',
   description:
-    '100% client-side image compressor, SSC/UPSC exam photo resizer, document scanner, ID card merger, PDF organizer, and QR studio with zero server uploads.',
-  ogTitle: '12 Offline Image, Exam & PDF Utilities',
-  ogSubtitle: 'Exact KB compression, SSC/UPSC exam kit, document scanner & PDF tools right in your browser.',
+    '100% client-side image compressor, SSC/UPSC exam photo resizer, document scanner, ID card merger, batch file renamer, PDF organizer, and QR studio with zero server uploads.',
+  ogTitle: '13 Offline Image, Exam & PDF Utilities',
+  ogSubtitle: 'Exact KB compression, SSC/UPSC exam kit, batch ZIP renamer & PDF tools right in your browser.',
   ogImage: '/og/og-home.png',
   shareMessage:
-    'Compress photos to exact KB, scan docs, merge ID cards & edit PDFs free on PixelVault — 100% offline & private!',
+    'Compress photos to exact KB, scan docs, merge ID cards, batch rename ZIPs & edit PDFs free on PixelVault — 100% offline & private!',
+};
+
+export const EXAM_PRESETS_SEO = {
+  path: '/exam-presets',
+  title: 'Indian Exam Photo & Signature Rules Directory — PixelVault',
+  description:
+    'Exact photo dimensions, KB ranges, signature sizes, and Name/Date rules for UPSC, SSC, IBPS/SBI, RRB, NEET UG, JEE Main, WBPSC, and PAN/Passport.',
+  ogTitle: 'Indian Exam Portal Presets',
+  ogSubtitle: 'UPSC, SSC, IBPS, RRB, NEET, JEE & WBPSC exact photo & signature specs with 1-tap load.',
+  ogImage: '/og/og-exam-presets.png',
+  shareMessage:
+    'Check exact UPSC, SSC, IBPS, NEET, JEE & WBPSC photo/signature size rules and auto-resize in 1 tap on PixelVault!',
 };
 
 export const PRIVACY_SEO = {
@@ -552,6 +565,46 @@ export const TOOLS_CATALOG: ToolMeta[] = [
         question: 'Can I watermark Aadhaar, PAN, or KYC copies safely?',
         answer:
           'Yes. Because nothing is ever uploaded to any server, you can safely stamp tiled or corner text like "FOR KYC VERIFICATION ONLY" across sensitive documents offline.',
+      },
+    ],
+  },
+  {
+    id: 'bulk-renamer',
+    path: '/bulk-renamer',
+    title: 'Batch File Renamer & ZIP Organizer',
+    shortTitle: 'Batch Renamer',
+    description:
+      'Rename multiple files with sequential numbers, prefix/suffix or underscore cleanup and bundle into a .ZIP.',
+    category: 'image',
+    categoryLabel: 'UTILITY & ARCHIVE',
+    metaLabel: 'Sequential · Prefix · ZIP',
+    badge: 'NEW',
+    tab: 'all',
+    filterGroups: ['image-qr'],
+    searchKeywords: ['rename', 'batch', 'bulk', 'renamer', 'zip', 'prefix', 'suffix', 'underscore', 'sequential', 'organize'],
+    seoTitle: 'Batch File Renamer & ZIP Organizer Offline — PixelVault',
+    seoDescription:
+      'Bulk rename photos, PDFs, and certificates with sequential numbering (Doc_01), prefix/suffix, or underscore cleanup and download in one .ZIP locally.',
+    ogTitle: 'Batch File Renamer & ZIP',
+    ogSubtitle: 'Rename files with sequential numbers, prefix/suffix & underscores, then bundle into a .ZIP.',
+    ogImage: '/og/og-bulk-renamer.png',
+    shareMessage:
+      'Bulk rename files (Doc_01, prefix/suffix, underscores) & download a clean .ZIP 100% offline on PixelVault!',
+    howToSteps: [
+      'Drop or select multiple photos, PDFs, or certificates into the renamer queue.',
+      'Choose Sequential Numbering (e.g. Doc_01) or Prefix/Suffix plus space-to-underscore cleanup.',
+      'Review the live filename preview and click Rename & Download ZIP.',
+    ],
+    faqs: [
+      {
+        question: 'Are file extensions preserved when batch renaming?',
+        answer:
+          'Yes. PixelVault automatically keeps each file’s original extension (.jpg, .png, .pdf) intact while updating only the base filename.',
+      },
+      {
+        question: 'What happens if two files produce the same renamed filename?',
+        answer:
+          'PixelVault detects filename collisions in the live preview and automatically appends _1, _2 suffixes so nothing is ever overwritten inside the .ZIP archive.',
       },
     ],
   },

@@ -4,7 +4,14 @@ import fs from 'fs';
 import path from 'path';
 import { defineConfig, Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { HOME_SEO, PRIVACY_SEO, SITE_URL, TOOLS_CATALOG, ToolMeta } from './src/types/tools';
+import {
+  EXAM_PRESETS_SEO,
+  HOME_SEO,
+  PRIVACY_SEO,
+  SITE_URL,
+  TOOLS_CATALOG,
+  ToolMeta,
+} from './src/types/tools';
 
 function escapeHtmlAttr(val: string): string {
   return val
@@ -196,6 +203,19 @@ function generateStaticSeoRoutesPlugin(): Plugin {
         fs.writeFileSync(path.join(routeDir, 'index.html'), routeHtml, 'utf-8');
       }
 
+      // Write dist/exam-presets/index.html
+      const examPresetsDir = path.join(distDir, 'exam-presets');
+      fs.mkdirSync(examPresetsDir, { recursive: true });
+      const examPresetsHtml = injectRouteSeoIntoHtml(
+        baseHtml,
+        EXAM_PRESETS_SEO.path,
+        EXAM_PRESETS_SEO.title,
+        EXAM_PRESETS_SEO.description,
+        EXAM_PRESETS_SEO.ogImage,
+        null
+      );
+      fs.writeFileSync(path.join(examPresetsDir, 'index.html'), examPresetsHtml, 'utf-8');
+
       // Write dist/privacy/index.html
       const privacyDir = path.join(distDir, 'privacy');
       fs.mkdirSync(privacyDir, { recursive: true });
@@ -218,7 +238,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         manifest: false,
         includeAssets: [
           'icon.svg',

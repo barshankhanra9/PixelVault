@@ -214,7 +214,7 @@ export async function generateAndDownloadShareCard(
   try {
     const blob = await canvasToBlob(canvas, 'image/png');
     const slug = tool ? tool.id : 'home';
-    downloadBlob(blob, `pixelvault-${slug}-story-card.png`);
+    downloadBlob(blob, `pixelvault-${slug}-story-card.png`, { skipRecent: true });
   } finally {
     canvas.width = 0;
     canvas.height = 0;
@@ -237,7 +237,7 @@ export async function downloadPromoCardImage(
     if (res.ok) {
       const blob = await res.blob();
       if (blob.size > 1000) {
-        downloadBlob(blob, `pixelvault-${slug}-promo-card.png`);
+        downloadBlob(blob, `pixelvault-${slug}-promo-card.png`, { skipRecent: true });
         return;
       }
     }

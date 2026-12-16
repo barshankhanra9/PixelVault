@@ -1,5 +1,8 @@
 import React from 'react';
-import { Moon, Share2, ShieldCheck, Sun } from 'lucide-react';
+import { Clock, Moon, Share2, ShieldCheck, Sun } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useRecentVault } from '../context/RecentVaultContext';
+import { AppLang } from '../i18n/translations';
 import { NavTab } from '../types/tools';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -12,6 +15,12 @@ interface HeaderProps {
   onShareApp: () => void;
 }
 
+const LANG_OPTIONS: { id: AppLang; label: string }[] = [
+  { id: 'en', label: 'EN' },
+  { id: 'hi', label: 'हिं' },
+  { id: 'bn', label: 'বাং' },
+];
+
 export const Header: React.FC<HeaderProps> = ({
   theme,
   onToggleTheme,
@@ -20,18 +29,21 @@ export const Header: React.FC<HeaderProps> = ({
   onGoHome,
   onShareApp,
 }) => {
+  const { lang, setLang, t } = useLanguage();
+  const { count: recentCount, openDrawer } = useRecentVault();
+
   const navItems: { id: NavTab; label: string; href: string }[] = [
-    { id: 'all', label: 'All Tools', href: '/' },
-    { id: 'exam', label: 'Exam Kit', href: '/exam-photo-resizer' },
-    { id: 'pdf', label: 'PDF Suite', href: '/' },
-    { id: 'privacy', label: 'Privacy', href: '/privacy' },
+    { id: 'all', label: t.nav.allTools, href: '/' },
+    { id: 'exam-presets', label: t.nav.examPresets, href: '/exam-presets' },
+    { id: 'recent', label: t.nav.recent, href: '/recent' },
+    { id: 'privacy', label: t.nav.privacyInfo, href: '/privacy' },
   ];
 
   return (
     <header className="sticky top-0 z-30 h-[52px] md:h-14 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0B0F19]/85 backdrop-blur-md">
-      <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-6">
-        {/* Brand + Trust Marker */}
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Brand + Subtle Offline Trust Marker */}
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <a
             href="/"
             onClick={(e) => {
@@ -40,15 +52,15 @@ export const Header: React.FC<HeaderProps> = ({
                 onGoHome();
               }
             }}
-            className="flex items-center gap-2.5 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg py-1 whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg py-1 whitespace-nowrap shrink-0"
           >
             <svg
-              width="28"
-              height="28"
+              width="26"
+              height="26"
               viewBox="0 0 512 512"
               fill="none"
               aria-hidden="true"
-              className="w-7 h-7 shrink-0 rounded-lg shadow-sm"
+              className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded-lg shadow-sm"
             >
               <rect width="512" height="512" rx="112" fill="#0B0F19" />
               <rect
@@ -82,15 +94,14 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </a>
 
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
-            <ShieldCheck className="w-3 h-3 shrink-0" />
-            <span className="hidden xs:inline sm:inline">100% Offline &amp; Private</span>
-            <span className="xs:hidden sm:hidden">Offline</span>
+          <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.header.offlineBadge}</span>
           </span>
         </div>
 
-        {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-6" aria-label="Main navigation">
+        {/* Desktop Nav Links (4 Clean Tabs) */}
+        <nav className="hidden md:flex items-center gap-5 lg:gap-6" aria-label="Main navigation">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -115,25 +126,69 @@ export const Header: React.FC<HeaderProps> = ({
           })}
         </nav>
 
-        {/* Actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:block">
+        {/* Minimal Actions: Language Pill + History Clock + Share + Theme */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Compact Language Pill ("EN | हिं | বাং") */}
+          <div
+            role="group"
+            aria-label="Language selector"
+            className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#131A2A] p-0.5 shrink-0"
+          >
+            {LANG_OPTIONS.map((opt) => {
+              const selected = lang === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setLang(opt.id)}
+                  aria-pressed={selected}
+                  className={`min-h-[32px] sm:min-h-[34px] px-1.5 sm:px-2 rounded-[9px] text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    selected
+                      ? 'bg-white dark:bg-emerald-500 text-slate-900 dark:text-slate-950 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Subtle History Clock Icon with small badge count */}
+          <button
+            type="button"
+            onClick={openDrawer}
+            aria-label={t.header.historyTitle}
+            title={t.header.historyTitle}
+            className="relative min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#131A2A] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors active:scale-95 shrink-0"
+          >
+            <Clock className="w-4 h-4" />
+            {recentCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-500 text-slate-950 font-mono text-[10px] font-bold leading-none flex items-center justify-center tabular-nums">
+                {recentCount}
+              </span>
+            )}
+          </button>
+
+          <div className="hidden lg:block">
             <PWAInstallButton variant="compact" />
           </div>
+
           <button
             type="button"
             onClick={onShareApp}
-            aria-label="Share App"
-            className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition-colors active:scale-95 whitespace-nowrap shrink-0"
+            aria-label={t.header.shareApp}
+            className="min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:px-3 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition-colors active:scale-95 whitespace-nowrap shrink-0"
           >
             <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-            <span>Share App</span>
+            <span className="hidden sm:inline">{t.header.shareApp}</span>
           </button>
+
           <button
             type="button"
             onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#131A2A] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors active:scale-95"
+            aria-label={theme === 'dark' ? t.header.switchToLight : t.header.switchToDark}
+            className="min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#131A2A] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors active:scale-95 shrink-0"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>

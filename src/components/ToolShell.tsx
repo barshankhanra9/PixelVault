@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Share2, Sparkles } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useShare } from '../context/ShareContext';
 import { TOOLS_CATALOG, ToolId, getToolById, getToolByPath } from '../types/tools';
 import { ToolFaqCard } from './ToolFaqCard';
@@ -38,6 +39,7 @@ export const ToolShell: React.FC<ToolShellProps> = ({
   children,
 }) => {
   const { openShareForTool } = useShare();
+  const { t } = useLanguage();
 
   const resolvedMeta =
     (toolId ? getToolById(toolId) : null) ??
@@ -74,7 +76,7 @@ export const ToolShell: React.FC<ToolShellProps> = ({
             className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A2A] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
             <Share2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>Share This Tool</span>
+            <span>{t.header.shareTool}</span>
           </button>
 
           {onLoadSample && (

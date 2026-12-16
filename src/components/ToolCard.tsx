@@ -7,6 +7,7 @@ import {
   FileImage,
   FilePlus2,
   Files,
+  FolderArchive,
   GraduationCap,
   Images,
   Layers,
@@ -14,6 +15,7 @@ import {
   ScanLine,
   ShieldCheck,
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { ToolCategory, ToolId, ToolMeta } from '../types/tools';
 
 interface ToolCardProps {
@@ -82,11 +84,18 @@ function ToolIcon({ id }: { id: ToolId }) {
       return <Crop className="w-5 h-5" />;
     case 'watermark-privacy':
       return <ShieldCheck className="w-5 h-5" />;
+    case 'bulk-renamer':
+      return <FolderArchive className="w-5 h-5" />;
   }
 }
 
 export const ToolCard: React.FC<ToolCardProps> = ({ tool, onOpen }) => {
+  const { t } = useLanguage();
   const styles = CATEGORY_STYLES[tool.category];
+  const localized = t.tools[tool.id];
+  const displayTitle = localized?.title ?? tool.title;
+  const displayDesc = localized?.description ?? tool.description;
+  const displayMeta = localized?.metaLabel ?? tool.metaLabel;
 
   return (
     <a
@@ -130,17 +139,17 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, onOpen }) => {
 
       <div className="relative space-y-1.5">
         <h3 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 leading-snug">
-          {tool.title}
+          {displayTitle}
         </h3>
         <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">
-          {tool.description}
+          {displayDesc}
         </p>
       </div>
 
       <div className="relative pt-2 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-2 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">
-        <span className="truncate">{tool.metaLabel}</span>
+        <span className="truncate">{displayMeta}</span>
         <span className={`${styles.accentText} font-semibold hidden sm:inline shrink-0`}>
-          Open
+          {t.card.open}
         </span>
       </div>
     </a>

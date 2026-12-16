@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import { initPwaUpdater } from './utils/pwaUpdater';
 
-registerSW({ immediate: true });
+initPwaUpdater();
 
 createRoot(document.getElementById('root')!).render(<App />);

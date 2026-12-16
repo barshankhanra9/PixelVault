@@ -1,3 +1,5 @@
+import { saveRecentFile } from './recentVault';
+
 export function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
@@ -22,11 +24,24 @@ export function yieldFrame(ms = 16): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export interface DownloadBlobOptions {
+  skipRecent?: boolean;
+  toolLabel?: string;
+}
+
 /**
  * Triggers a browser file download and immediately revokes the temporary Blob URL
  * to prevent memory accumulation on budget Android phones.
+ * Automatically caches the output in the local IndexedDB Recent Files Vault unless skipRecent is set.
  */
-export function downloadBlob(blob: Blob, filename: string): void {
+export function downloadBlob(
+  blob: Blob,
+  filename: string,
+  options?: DownloadBlobOptions
+): void {
+  if (!options?.skipRecent) {
+    void saveRecentFile(blob, filename, options?.toolLabel);
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -38,6 +53,10 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 500);
+}
+
+export function recordProcessedOutput(blob: Blob, filename: string, toolLabel?: string): void {
+  void saveRecentFile(blob, filename, toolLabel);
 }
 
 export interface DecodedImage {
