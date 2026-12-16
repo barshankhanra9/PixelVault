@@ -29,23 +29,56 @@ interface ImagePageItem {
   previewUrl: string;
 }
 
-type SizeCapOption = 'none' | '500kb' | '1mb' | '2mb';
+type QualityTier = 'print' | 'high' | 'balanced' | 'custom';
 type PageLayoutOption = 'a4' | 'fit';
+type CapUnit = 'KB' | 'MB';
 
 interface ImagesToPdfToolProps {
   onBack: () => void;
 }
 
-const SIZE_CAP_BYTES: Record<SizeCapOption, number | null> = {
-  none: null,
-  '500kb': 500 * 1024,
-  '1mb': 1024 * 1024,
-  '2mb': 2048 * 1024,
-};
+const QUALITY_OPTIONS: {
+  id: QualityTier;
+  title: string;
+  subtitle: string;
+  maxDim: number;
+  quality: number;
+}[] = [
+  {
+    id: 'print',
+    title: 'Original Lossless / Print Quality (95%)',
+    subtitle: 'Up to 3600px · Crisp print archival PDF',
+    maxDim: 3600,
+    quality: 0.95,
+  },
+  {
+    id: 'high',
+    title: 'High Quality (85% - 2400px)',
+    subtitle: 'Default · Sharp multi-MB output for large photos',
+    maxDim: 2400,
+    quality: 0.85,
+  },
+  {
+    id: 'balanced',
+    title: 'Balanced (75% - 1600px)',
+    subtitle: 'Clean everyday sharing & smaller files',
+    maxDim: 1600,
+    quality: 0.75,
+  },
+  {
+    id: 'custom',
+    title: 'Custom Target Size Limit (KB/MB)',
+    subtitle: 'Auto-fit under portal limits (<500 KB, <1 MB)',
+    maxDim: 1600,
+    quality: 0.82,
+  },
+];
 
 const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
   const [items, setItems] = useState<ImagePageItem[]>([]);
-  const [sizeCap, setSizeCap] = useState<SizeCapOption>('1mb');
+  const [qualityTier, setQualityTier] = useState<QualityTier>('high');
+  const [customCapText, setCustomCapText] = useState<string>('1');
+  const [customCapUnit, setCustomCapUnit] = useState<CapUnit>('MB');
   const [pageLayout, setPageLayout] = useState<PageLayoutOption>('a4');
 
   const [isBuilding, setIsBuilding] = useState(false);
@@ -184,7 +217,6 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
       );
       decoded.release();
 
-      // Pre-optimize to crisp JPEG blob via hardware-accelerated canvas.toBlob()
       const jpgBlob = await canvasToBlob(canvas, 'image/jpeg', jpegQuality);
       canvas.width = 0;
       canvas.height = 0;
@@ -233,10 +265,15 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
     await yieldFrame(16);
 
     try {
-      const capBytes = SIZE_CAP_BYTES[sizeCap];
-
-      if (!capBytes) {
-        const bytes = await buildPdfWithParams(1600, 0.86, 'Pre-optimizing 1600px JPEG', 8, 86);
+      if (qualityTier !== 'custom') {
+        const cfg = QUALITY_OPTIONS.find((q) => q.id === qualityTier) ?? QUALITY_OPTIONS[1];
+        const bytes = await buildPdfWithParams(
+          cfg.maxDim,
+          cfg.quality,
+          cfg.title,
+          6,
+          88
+        );
         setProgressState({ percent: 100, stage: 'Complete!' });
         await yieldFrame(16);
 
@@ -252,19 +289,32 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         return;
       }
 
+      const rawCap = parseFloat(customCapText.trim());
+      const safeNum = Number.isFinite(rawCap) && rawCap > 0 ? rawCap : 1;
+      const capBytes = Math.max(
+        50 * 1024,
+        Math.round(safeNum * (customCapUnit === 'MB' ? 1024 * 1024 : 1024))
+      );
+
       const passes: { maxDim: number; quality: number; label: string }[] = [
-        { maxDim: 1600, quality: 0.82, label: 'Pass 1 · Crisp 1600px' },
-        { maxDim: 1280, quality: 0.64, label: 'Pass 2 · Fitting limit' },
-        { maxDim: 1024, quality: 0.46, label: 'Pass 3 · Optimizing' },
-        { maxDim: 820, quality: 0.32, label: 'Pass 4 · Compact' },
-        { maxDim: 680, quality: 0.22, label: 'Pass 5 · Ultra compact' },
+        { maxDim: 2000, quality: 0.85, label: 'Pass 1 · Crisp 2000px' },
+        { maxDim: 1600, quality: 0.72, label: 'Pass 2 · High 1600px' },
+        { maxDim: 1280, quality: 0.56, label: 'Pass 3 · Fitting limit' },
+        { maxDim: 1024, quality: 0.42, label: 'Pass 4 · Compact' },
+        { maxDim: 820, quality: 0.28, label: 'Pass 5 · Ultra compact' },
       ];
 
       let finalBytes: Uint8Array | null = null;
       for (let p = 0; p < passes.length; p++) {
         const pass = passes[p];
         const basePct = 5 + p * 18;
-        const candidate = await buildPdfWithParams(pass.maxDim, pass.quality, pass.label, basePct, 18);
+        const candidate = await buildPdfWithParams(
+          pass.maxDim,
+          pass.quality,
+          pass.label,
+          basePct,
+          18
+        );
         finalBytes = candidate;
         if (candidate.byteLength <= capBytes) {
           break;
@@ -293,8 +343,9 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
 
   return (
     <ToolShell
+      toolId="images-to-pdf"
       title="Images to PDF"
-      subtitle="Pre-optimizes photos to crisp 1600px JPEGs before building your size-capped PDF."
+      subtitle="Build crisp print-grade or size-capped PDFs from photos & certificates locally."
       accentColor="rose"
       onBack={onBack}
       onLoadSample={handleTrySample}
@@ -313,38 +364,102 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         }}
       />
 
-      {/* Settings Card */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
+      {/* Quality & Framing Card */}
+      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+        <div className="space-y-2.5">
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Target PDF Size Limit
+            PDF Output Quality
           </label>
-          <div className="grid grid-cols-4 gap-1.5">
-            {(
-              [
-                { id: 'none', label: 'No Cap' },
-                { id: '500kb', label: '< 500 KB' },
-                { id: '1mb', label: '< 1 MB' },
-                { id: '2mb', label: '< 2 MB' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setSizeCap(opt.id)}
-                className={`min-h-[40px] px-2 rounded-xl border text-xs font-mono font-semibold transition-all active:scale-95 ${
-                  sizeCap === opt.id
-                    ? 'border-rose-500 bg-rose-500 text-white'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {QUALITY_OPTIONS.map((opt) => {
+              const active = qualityTier === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setQualityTier(opt.id)}
+                  className={`min-h-[60px] p-3 rounded-xl border text-left transition-all active:scale-95 ${
+                    active
+                      ? 'border-rose-500 bg-rose-500/12 dark:bg-rose-500/15'
+                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                  }`}
+                >
+                  <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                    {opt.title}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {opt.subtitle}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="space-y-2">
+        {qualityTier === 'custom' && (
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <label
+              htmlFor="pdf-custom-cap"
+              className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+            >
+              Max PDF Size:
+            </label>
+            <input
+              id="pdf-custom-cap"
+              type="number"
+              inputMode="decimal"
+              step={customCapUnit === 'MB' ? '0.5' : '50'}
+              min={customCapUnit === 'MB' ? 0.1 : 50}
+              value={customCapText}
+              onChange={(e) => setCustomCapText(e.target.value)}
+              className="w-24 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+            <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+              {(['KB', 'MB'] as CapUnit[]).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => {
+                    setCustomCapUnit(u);
+                    setCustomCapText(u === 'MB' ? '1' : '500');
+                  }}
+                  className={`min-h-[34px] px-2.5 rounded-lg font-mono text-xs font-semibold transition-colors ${
+                    customCapUnit === u
+                      ? 'bg-rose-500 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: '< 500 KB', val: '500', unit: 'KB' as CapUnit },
+                { label: '< 1 MB', val: '1', unit: 'MB' as CapUnit },
+                { label: '< 2 MB', val: '2', unit: 'MB' as CapUnit },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => {
+                    setCustomCapUnit(p.unit);
+                    setCustomCapText(p.val);
+                  }}
+                  className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono border transition-colors ${
+                    customCapUnit === p.unit && customCapText.trim() === p.val
+                      ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
             Page Framing
           </label>
@@ -393,7 +508,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
               Add photos, certificates, or ID scans
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Drag to reorder or tap arrows below. Everything stays on your phone.
+              Reorder pages and choose your PDF quality above, then tap Create PDF.
             </p>
           </div>
           <button
@@ -402,7 +517,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
           >
             <ImagePlus className="w-4 h-4" />
-            <span>Add Images</span>
+            <span>{items.length > 0 ? 'Add More Images' : 'Add Images'}</span>
           </button>
         </div>
       </div>
@@ -526,7 +641,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
               <span>
                 {isBuilding
                   ? 'Building PDF…'
-                  : `Convert ${items.length} ${items.length === 1 ? 'Image' : 'Images'} to PDF`}
+                  : `Create PDF (${items.length} ${items.length === 1 ? 'Page' : 'Pages'})`}
               </span>
               {!isBuilding && <Download className="w-4 h-4" />}
             </button>

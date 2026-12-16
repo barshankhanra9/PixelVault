@@ -1,0 +1,851 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { PDFDocument } from 'pdf-lib';
+import {
+  Download,
+  ImagePlus,
+  Play,
+  RotateCcw,
+  ScanLine,
+  Upload,
+} from 'lucide-react';
+import { CompletionBadge } from '../components/CompletionBadge';
+import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
+import { ToolShell } from '../components/ToolShell';
+import {
+  canvasToBlob,
+  decodeImageFast,
+  downloadBlob,
+  formatBytes,
+  stripExtension,
+  yieldFrame,
+} from '../utils/fileUtils';
+
+interface Point2D {
+  x: number; // normalized 0..1
+  y: number; // normalized 0..1
+}
+
+type FilterMode = 'original' | 'magic-color' | 'crisp-bw' | 'grayscale';
+type ScanQuality = 'high' | 'print' | 'compact';
+type ExportFormat = 'jpg' | 'pdf';
+
+interface DocScannerToolProps {
+  onBack: () => void;
+}
+
+const DEFAULT_CORNERS: [Point2D, Point2D, Point2D, Point2D] = [
+  { x: 0.08, y: 0.08 }, // TL
+  { x: 0.92, y: 0.08 }, // TR
+  { x: 0.92, y: 0.92 }, // BR
+  { x: 0.08, y: 0.92 }, // BL
+];
+
+/**
+ * Solves an 8x8 linear system using Gaussian elimination with partial pivoting
+ * to compute the 3x3 projective homography mapping destination (0,0)-(w,h) -> source quad.
+ */
+function computeHomography(
+  dstW: number,
+  dstH: number,
+  srcPts: [Point2D, Point2D, Point2D, Point2D]
+): number[] {
+  const dstPts: Point2D[] = [
+    { x: 0, y: 0 },
+    { x: dstW, y: 0 },
+    { x: dstW, y: dstH },
+    { x: 0, y: dstH },
+  ];
+
+  const A: number[][] = [];
+  const b: number[] = [];
+
+  for (let i = 0; i < 4; i++) {
+    const sx = dstPts[i].x;
+    const sy = dstPts[i].y;
+    const dx = srcPts[i].x;
+    const dy = srcPts[i].y;
+
+    A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]);
+    b.push(dx);
+    A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]);
+    b.push(dy);
+  }
+
+  const n = 8;
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let row = col + 1; row < n; row++) {
+      if (Math.abs(A[row][col]) > Math.abs(A[pivot][col])) {
+        pivot = row;
+      }
+    }
+    [A[col], A[pivot]] = [A[pivot], A[col]];
+    [b[col], b[pivot]] = [b[pivot], b[col]];
+
+    const div = A[col][col] || 1e-12;
+    for (let j = col; j < n; j++) A[col][j] /= div;
+    b[col] /= div;
+
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
+      const factor = A[row][col];
+      for (let j = col; j < n; j++) {
+        A[row][j] -= factor * A[col][j];
+      }
+      b[row] -= factor * b[col];
+    }
+  }
+
+  return [...b, 1];
+}
+
+function applyDocumentFilter(canvas: HTMLCanvasElement, mode: FilterMode): void {
+  if (mode === 'original') return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  // Compute fast brightness percentiles for adaptive illumination normalization
+  const hist = new Uint32Array(256);
+  const stride = Math.max(4, Math.floor(d.length / 60000) * 4);
+  let totalSamples = 0;
+  for (let i = 0; i < d.length; i += stride) {
+    const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+    hist[lum]++;
+    totalSamples++;
+  }
+
+  let acc = 0;
+  let blackPt = 32;
+  let whitePt = 215;
+  for (let l = 0; l < 256; l++) {
+    acc += hist[l];
+    if (acc >= totalSamples * 0.05 && blackPt === 32) {
+      blackPt = Math.min(95, l);
+    }
+    if (acc >= totalSamples * 0.68) {
+      whitePt = Math.max(130, Math.min(242, l));
+      break;
+    }
+  }
+
+  const span = Math.max(24, whitePt - blackPt);
+
+  if (mode === 'grayscale') {
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      const norm = Math.max(0, Math.min(255, ((lum - blackPt) / span) * 255));
+      d[i] = norm;
+      d[i + 1] = norm;
+      d[i + 2] = norm;
+    }
+  } else if (mode === 'crisp-bw') {
+    const bwBlack = Math.max(30, whitePt - 82);
+    const bwWhite = Math.max(bwBlack + 28, whitePt - 14);
+    const bwSpan = bwWhite - bwBlack;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      let val: number;
+      if (lum >= bwWhite) {
+        val = 255;
+      } else if (lum <= bwBlack) {
+        val = 14;
+      } else {
+        const t = (lum - bwBlack) / bwSpan;
+        const s = t * t * (3 - 2 * t);
+        val = Math.round(14 + s * 241);
+      }
+      d[i] = val;
+      d[i + 1] = val;
+      d[i + 2] = val;
+    }
+  } else if (mode === 'magic-color') {
+    const paperTarget = Math.max(135, whitePt - 12);
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i];
+      const g = d[i + 1];
+      const b = d[i + 2];
+      const lum = (r * 77 + g * 150 + b * 29) >> 8;
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const chroma = maxC - minC;
+
+      if (lum >= paperTarget && chroma < 32) {
+        // Lift neutral paper background cleanly to pure white
+        d[i] = 255;
+        d[i + 1] = 255;
+        d[i + 2] = 255;
+      } else {
+        // Boost contrast & preserve ink / stamp color saturation
+        const gain = lum > paperTarget * 0.72 && chroma < 24 ? 1.35 : 1.08;
+        const nr = Math.max(0, Math.min(255, ((r - blackPt * 0.65) / (255 - blackPt * 0.65)) * 255 * gain));
+        const ng = Math.max(0, Math.min(255, ((g - blackPt * 0.65) / (255 - blackPt * 0.65)) * 255 * gain));
+        const nb = Math.max(0, Math.min(255, ((b - blackPt * 0.65) / (255 - blackPt * 0.65)) * 255 * gain));
+        const avg = (nr + ng + nb) / 3;
+        const sat = 1.24;
+        d[i] = Math.max(0, Math.min(255, avg + (nr - avg) * sat));
+        d[i + 1] = Math.max(0, Math.min(255, avg + (ng - avg) * sat));
+        d[i + 2] = Math.max(0, Math.min(255, avg + (nb - avg) * sat));
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+async function createSampleTiltedReceiptFile(): Promise<File> {
+  const w = 1200;
+  const h = 1500;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Dark wooden desk background
+  const desk = ctx.createLinearGradient(0, 0, w, h);
+  desk.addColorStop(0, '#1E293B');
+  desk.addColorStop(1, '#0F172A');
+  ctx.fillStyle = desk;
+  ctx.fillRect(0, 0, w, h);
+
+  // Tilted paper polygon matching inset corners
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-0.04);
+  ctx.fillStyle = '#E2E8F0';
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 32;
+  ctx.fillRect(-420, -570, 840, 1140);
+  ctx.restore();
+
+  // Draw crisp form text & blue stamp inside tilted area
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-0.04);
+
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.fillText('APPLICATION RECEIPT #PV-2026', -360, -470);
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '24px sans-serif';
+  for (let i = 0; i < 8; i++) {
+    const y = -370 + i * 95;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(-360, y, 720, 62);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillText(`Verified Item 0${i + 1} — Local Document Line`, -335, y + 39);
+  }
+
+  ctx.strokeStyle = '#2563EB';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(140, 390, 210, 90);
+  ctx.fillStyle = '#1D4ED8';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText('VERIFIED', 180, 444);
+
+  ctx.restore();
+
+  const blob = await canvasToBlob(canvas, 'image/jpeg', 0.92);
+  canvas.width = 0;
+  canvas.height = 0;
+  return new File([blob], 'sample_tilted_document.jpg', { type: 'image/jpeg' });
+}
+
+const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
+  const [sourceDims, setSourceDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [corners, setCorners] = useState<[Point2D, Point2D, Point2D, Point2D]>(DEFAULT_CORNERS);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+
+  const [filterMode, setFilterMode] = useState<FilterMode>('magic-color');
+  const [scanQuality, setScanQuality] = useState<ScanQuality>('high');
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('jpg');
+
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [progressState, setProgressState] = useState<{ percent: number; stage: string }>({
+    percent: 0,
+    stage: 'Idle',
+  });
+  const [resultBlob, setResultBlob] = useState<Blob | null>(null);
+  const [resultPreviewUrl, setResultPreviewUrl] = useState<string | null>(null);
+  const [resultDims, setResultDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [durationMs, setDurationMs] = useState<number | null>(null);
+  const [loadingSample, setLoadingSample] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const sourceUrlRef = useRef<string | null>(null);
+  const resultUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
+      if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
+    };
+  }, []);
+
+  const handleLoadFile = async (file: File) => {
+    if (
+      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) &&
+      !/\.(jpe?g|png|webp)$/i.test(file.name)
+    ) {
+      setErrorMsg('Please select a JPG, PNG, or WebP photo.');
+      return;
+    }
+
+    setErrorMsg(null);
+    setResultBlob(null);
+    setDurationMs(null);
+    if (resultUrlRef.current) {
+      URL.revokeObjectURL(resultUrlRef.current);
+      resultUrlRef.current = null;
+    }
+    setResultPreviewUrl(null);
+
+    if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
+    const url = URL.createObjectURL(file);
+    sourceUrlRef.current = url;
+    setSourcePreviewUrl(url);
+    setSourceFile(file);
+    setCorners(DEFAULT_CORNERS);
+
+    try {
+      const dec = await decodeImageFast(file);
+      setSourceDims({ w: dec.width, h: dec.height });
+      dec.release();
+    } catch {
+      setErrorMsg('Could not decode this image.');
+    }
+  };
+
+  const handleTrySample = async () => {
+    setLoadingSample(true);
+    setErrorMsg(null);
+    try {
+      const sample = await createSampleTiltedReceiptFile();
+      await handleLoadFile(sample);
+      setCorners([
+        { x: 0.14, y: 0.13 },
+        { x: 0.83, y: 0.11 },
+        { x: 0.87, y: 0.87 },
+        { x: 0.17, y: 0.89 },
+      ]);
+    } catch {
+      setErrorMsg('Could not generate sample document photo.');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
+
+  const updateCornerFromPointer = (clientX: number, clientY: number) => {
+    if (draggingIdx === null || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(0.01, Math.min(0.99, (clientX - rect.left) / rect.width));
+    const ny = Math.max(0.01, Math.min(0.99, (clientY - rect.top) / rect.height));
+    setCorners((prev) => {
+      const next: [Point2D, Point2D, Point2D, Point2D] = [...prev] as [
+        Point2D,
+        Point2D,
+        Point2D,
+        Point2D,
+      ];
+      next[draggingIdx] = { x: nx, y: ny };
+      return next;
+    });
+  };
+
+  const handleGenerateScan = async () => {
+    if (!sourceFile) return;
+    const startTime = performance.now();
+    setIsProcessing(true);
+    setErrorMsg(null);
+    setProgressState({ percent: 0, stage: 'Decoding source photo…' });
+    await yieldFrame(16);
+
+    try {
+      const decoded = await decodeImageFast(sourceFile);
+      const srcW = decoded.width;
+      const srcH = decoded.height;
+
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = srcW;
+      srcCanvas.height = srcH;
+      const sctx = srcCanvas.getContext('2d')!;
+      sctx.drawImage(decoded.source, 0, 0);
+      decoded.release();
+
+      setProgressState({ percent: 22, stage: 'Computing 4-corner perspective warp…' });
+      await yieldFrame(16);
+
+      const ptsPx: [Point2D, Point2D, Point2D, Point2D] = [
+        { x: corners[0].x * srcW, y: corners[0].y * srcH },
+        { x: corners[1].x * srcW, y: corners[1].y * srcH },
+        { x: corners[2].x * srcW, y: corners[2].y * srcH },
+        { x: corners[3].x * srcW, y: corners[3].y * srcH },
+      ];
+
+      const topW = Math.hypot(ptsPx[1].x - ptsPx[0].x, ptsPx[1].y - ptsPx[0].y);
+      const botW = Math.hypot(ptsPx[2].x - ptsPx[3].x, ptsPx[2].y - ptsPx[3].y);
+      const leftH = Math.hypot(ptsPx[3].x - ptsPx[0].x, ptsPx[3].y - ptsPx[0].y);
+      const rightH = Math.hypot(ptsPx[2].x - ptsPx[1].x, ptsPx[2].y - ptsPx[1].y);
+
+      const rawOutW = Math.max(64, Math.round((topW + botW) / 2));
+      const rawOutH = Math.max(64, Math.round((leftH + rightH) / 2));
+
+      const maxDim =
+        scanQuality === 'high' ? 2800 : scanQuality === 'print' ? 2200 : 1500;
+      const jpegQ =
+        scanQuality === 'high' ? 0.94 : scanQuality === 'print' ? 0.88 : 0.74;
+
+      const longest = Math.max(rawOutW, rawOutH);
+      const scale = longest > maxDim ? maxDim / longest : 1;
+      const outW = Math.max(64, Math.round(rawOutW * scale));
+      const outH = Math.max(64, Math.round(rawOutH * scale));
+
+      const H = computeHomography(outW, outH, ptsPx);
+      const srcData = sctx.getImageData(0, 0, srcW, srcH).data;
+      srcCanvas.width = 0;
+      srcCanvas.height = 0;
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const octx = outCanvas.getContext('2d')!;
+      const outImg = octx.createImageData(outW, outH);
+      const od = outImg.data;
+
+      // Row-chunked perspective resampling so UI progress stays responsive
+      const chunkRows = Math.max(80, Math.floor(outH / 5));
+      for (let yStart = 0; yStart < outH; yStart += chunkRows) {
+        const yEnd = Math.min(outH, yStart + chunkRows);
+        for (let y = yStart; y < yEnd; y++) {
+          const rowOff = y * outW * 4;
+          const hy1 = H[1] * y + H[2];
+          const hy4 = H[4] * y + H[5];
+          const hy7 = H[7] * y + H[8];
+
+          for (let x = 0; x < outW; x++) {
+            const denom = H[6] * x + hy7;
+            const sx = (H[0] * x + hy1) / denom;
+            const sy = (H[3] * x + hy4) / denom;
+
+            const idx = rowOff + x * 4;
+            if (sx < 0 || sy < 0 || sx >= srcW - 1 || sy >= srcH - 1) {
+              const cx = Math.max(0, Math.min(srcW - 1, Math.round(sx)));
+              const cy = Math.max(0, Math.min(srcH - 1, Math.round(sy)));
+              const sIdx = (cy * srcW + cx) * 4;
+              od[idx] = srcData[sIdx];
+              od[idx + 1] = srcData[sIdx + 1];
+              od[idx + 2] = srcData[sIdx + 2];
+              od[idx + 3] = 255;
+            } else {
+              const x0 = sx | 0;
+              const y0 = sy | 0;
+              const fx = sx - x0;
+              const fy = sy - y0;
+              const i00 = (y0 * srcW + x0) * 4;
+              const i10 = i00 + 4;
+              const i01 = i00 + srcW * 4;
+              const i11 = i01 + 4;
+              const w00 = (1 - fx) * (1 - fy);
+              const w10 = fx * (1 - fy);
+              const w01 = (1 - fx) * fy;
+              const w11 = fx * fy;
+
+              od[idx] = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+              od[idx + 1] =
+                srcData[i00 + 1] * w00 +
+                srcData[i10 + 1] * w10 +
+                srcData[i01 + 1] * w01 +
+                srcData[i11 + 1] * w11;
+              od[idx + 2] =
+                srcData[i00 + 2] * w00 +
+                srcData[i10 + 2] * w10 +
+                srcData[i01 + 2] * w01 +
+                srcData[i11 + 2] * w11;
+              od[idx + 3] = 255;
+            }
+          }
+        }
+        const pct = 25 + Math.round((yEnd / outH) * 40);
+        setProgressState({ percent: pct, stage: 'Warping & straightening page…' });
+        await yieldFrame(8);
+      }
+
+      octx.putImageData(outImg, 0, 0);
+
+      setProgressState({ percent: 72, stage: 'Applying document cleanup filter…' });
+      await yieldFrame(14);
+      applyDocumentFilter(outCanvas, filterMode);
+
+      setProgressState({ percent: 88, stage: `Encoding ${exportFormat.toUpperCase()}…` });
+      await yieldFrame(14);
+
+      const jpgBlob = await canvasToBlob(outCanvas, 'image/jpeg', jpegQ);
+      const previewJpgUrl = URL.createObjectURL(jpgBlob);
+
+      outCanvas.width = 0;
+      outCanvas.height = 0;
+
+      let finalBlob = jpgBlob;
+      if (exportFormat === 'pdf') {
+        const pdfDoc = await PDFDocument.create();
+        const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+        const embedded = await pdfDoc.embedJpg(jpgBytes);
+        const a4W = 595.28;
+        const a4H = 841.89;
+        const isLandscape = outW > outH;
+        const pW = isLandscape ? a4H : a4W;
+        const pH = isLandscape ? a4W : a4H;
+        const margin = 18;
+        const page = pdfDoc.addPage([pW, pH]);
+        const scaleFit = Math.min((pW - margin * 2) / outW, (pH - margin * 2) / outH);
+        const drawW = outW * scaleFit;
+        const drawH = outH * scaleFit;
+        page.drawImage(embedded, {
+          x: (pW - drawW) / 2,
+          y: (pH - drawH) / 2,
+          width: drawW,
+          height: drawH,
+        });
+        const pdfBytes = await pdfDoc.save();
+        const copy = new Uint8Array(pdfBytes.byteLength);
+        copy.set(pdfBytes);
+        finalBlob = new Blob([copy], { type: 'application/pdf' });
+      }
+
+      setProgressState({ percent: 100, stage: 'Scan Complete!' });
+      await yieldFrame(16);
+
+      if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
+      resultUrlRef.current = previewJpgUrl;
+      setResultPreviewUrl(previewJpgUrl);
+      setResultBlob(finalBlob);
+      setResultDims({ w: outW, h: outH });
+      setDurationMs(Math.round(performance.now() - startTime));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to generate document scan.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDownload = () => {
+    if (!resultBlob || !sourceFile) return;
+    downloadBlob(resultBlob, `${stripExtension(sourceFile.name)}-scanned.${exportFormat}`);
+  };
+
+  const quadPolygonPoints = corners.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
+
+  return (
+    <ToolShell
+      toolId="doc-scanner"
+      title="Document Scanner & Clean-Up"
+      subtitle="4-corner perspective warp, Magic Color / Crisp B&W filters, and high-res JPG or PDF export."
+      accentColor="amber"
+      onBack={onBack}
+      onLoadSample={handleTrySample}
+      sampleLabel="Try Sample Receipt"
+      loadingSample={loadingSample}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleLoadFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      {!sourceFile ? (
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) handleLoadFile(f);
+          }}
+          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center"
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <ScanLine className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+                Upload a photo of notes, receipts, or forms
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Adjust the 4 document corners and enhancement filter before generating your scan.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+            >
+              <ImagePlus className="w-4 h-4" />
+              <span>Select Document Photo</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left: Interactive 4-Corner Perspective Cropper */}
+            <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                    Drag 4 Corners to Align Page
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {sourceDims.w}×{sourceDims.h} px · {formatBytes(sourceFile.size)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCorners(DEFAULT_CORNERS)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Change</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-950 p-2 flex items-center justify-center overflow-hidden">
+                {sourcePreviewUrl && (
+                  <div
+                    ref={stageRef}
+                    onPointerMove={(e) => updateCornerFromPointer(e.clientX, e.clientY)}
+                    onPointerUp={() => setDraggingIdx(null)}
+                    onPointerCancel={() => setDraggingIdx(null)}
+                    onPointerLeave={() => setDraggingIdx(null)}
+                    className="relative inline-block select-none touch-none max-w-full"
+                  >
+                    <img
+                      src={sourcePreviewUrl}
+                      alt="Document crop stage"
+                      draggable={false}
+                      className="max-h-[420px] w-auto block rounded-md"
+                    />
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    >
+                      <polygon
+                        points={quadPolygonPoints}
+                        fill="rgba(245, 158, 11, 0.14)"
+                        stroke="#F59E0B"
+                        strokeWidth="0.7"
+                      />
+                    </svg>
+                    {corners.map((pt, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        aria-label={`Corner ${idx + 1}`}
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          setDraggingIdx(idx);
+                        }}
+                        style={{
+                          left: `${pt.x * 100}%`,
+                          top: `${pt.y * 100}%`,
+                        }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border-2 border-white shadow-lg flex items-center justify-center cursor-grab active:cursor-grabbing transition-transform ${
+                          draggingIdx === idx ? 'bg-amber-400 scale-115' : 'bg-amber-500'
+                        }`}
+                      >
+                        <span className="w-2 h-2 rounded-full bg-slate-950" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right: Filter, Quality & Action Controls */}
+            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Enhancement Filter
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'original', label: 'Original', desc: 'Warp only' },
+                      { id: 'magic-color', label: 'Magic Color', desc: 'Bright paper + ink' },
+                      { id: 'crisp-bw', label: 'Crisp B&W', desc: 'Pure white + black' },
+                      { id: 'grayscale', label: 'Grayscale', desc: 'Clean mono scan' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFilterMode(f.id)}
+                      className={`min-h-[54px] p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
+                        filterMode === f.id
+                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{f.label}</div>
+                      <div className="text-[11px] opacity-75">{f.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Scan Quality
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'high', label: 'High', desc: '2800px · 94%' },
+                      { id: 'print', label: 'Print', desc: '2200px · 88%' },
+                      { id: 'compact', label: 'Compact', desc: '1500px · 74%' },
+                    ] as const
+                  ).map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setScanQuality(q.id)}
+                      className={`min-h-[48px] px-2 py-2 rounded-xl border text-center transition-all active:scale-95 ${
+                        scanQuality === q.id
+                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{q.label}</div>
+                      <div className="font-mono text-[10px] opacity-75">{q.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Export Format
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'jpg', label: 'High-Res JPG' },
+                      { id: 'pdf', label: 'A4 Scanned PDF' },
+                    ] as const
+                  ).map((fmt) => (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      onClick={() => setExportFormat(fmt.id)}
+                      className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
+                        exportFormat === fmt.id
+                          ? 'border-amber-500 bg-amber-500 text-slate-950 font-bold'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {fmt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGenerateScan}
+                disabled={isProcessing}
+                className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>
+                  {isProcessing
+                    ? 'Generating Scan…'
+                    : resultBlob
+                    ? 'Regenerate Scan'
+                    : 'Generate Scan'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {isProcessing && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              accentColor="amber"
+            />
+          )}
+
+          {!isProcessing && resultBlob && resultPreviewUrl && (
+            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  {durationMs !== null && (
+                    <CompletionBadge
+                      title="Document Scan Ready"
+                      subtitle={`${resultDims.w}×${resultDims.h} px · ${formatBytes(
+                        resultBlob.size
+                      )} · ${(durationMs / 1000).toFixed(2)}s`}
+                    />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="min-h-[46px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download {exportFormat.toUpperCase()}</span>
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center">
+                <img
+                  src={resultPreviewUrl}
+                  alt="Scanned document output"
+                  className="max-h-[460px] w-auto rounded-md shadow-md"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+        >
+          {errorMsg}
+        </div>
+      )}
+    </ToolShell>
+  );
+};
+
+export default DocScannerTool;

@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Archive,
   Download,
   ImagePlus,
+  Play,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -26,6 +27,12 @@ import {
 } from '../utils/fileUtils';
 import { createSamplePhotoFile } from '../utils/sampleGenerator';
 
+interface QueuedSource {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
 interface CompressedEntry {
   id: string;
   file: File;
@@ -41,19 +48,21 @@ interface CompressedEntry {
 
 type CompressionMode = 'quality' | 'target-kb';
 type OutputFormat = 'auto' | 'image/jpeg' | 'image/webp' | 'image/png';
+type TargetUnit = 'KB' | 'MB';
 
 interface SmartCompressorToolProps {
   onBack: () => void;
 }
 
 const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => {
-  const [sourceFiles, setSourceFiles] = useState<File[]>([]);
+  const [queuedSources, setQueuedSources] = useState<QueuedSource[]>([]);
   const [results, setResults] = useState<CompressedEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [mode, setMode] = useState<CompressionMode>('target-kb');
-  const [quality, setQuality] = useState<number>(75);
-  const [targetKB, setTargetKB] = useState<number>(50);
+  const [quality, setQuality] = useState<number>(80);
+  const [targetUnit, setTargetUnit] = useState<TargetUnit>('KB');
+  const [targetInputText, setTargetInputText] = useState<string>('500');
   const [outputFormat, setOutputFormat] = useState<OutputFormat>('auto');
   const [lockOriginalRes, setLockOriginalRes] = useState<boolean>(false);
 
@@ -62,28 +71,47 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
     percent: number;
     stage: string;
     detail?: string;
-  }>({ percent: 0, stage: 'Initializing…' });
+  }>({ percent: 0, stage: 'Ready' });
   const [justCompletedMs, setJustCompletedMs] = useState<number | null>(null);
   const [isZipping, setIsZipping] = useState(false);
   const [loadingSample, setLoadingSample] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [settingsDirty, setSettingsDirty] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const activeUrlsRef = useRef<string[]>([]);
+  const sourceUrlsRef = useRef<Set<string>>(new Set());
+  const resultUrlsRef = useRef<string[]>([]);
   const processRunRef = useRef(0);
 
-  const revokeAllTrackedUrls = useCallback(() => {
-    for (const url of activeUrlsRef.current) {
+  const parsedTargetKB = useMemo(() => {
+    const raw = parseFloat(targetInputText.trim());
+    if (!Number.isFinite(raw) || raw <= 0) return 500;
+    const kb = targetUnit === 'MB' ? raw * 1024 : raw;
+    return Math.max(5, Math.min(25600, Math.round(kb)));
+  }, [targetInputText, targetUnit]);
+
+  const targetDisplayLabel = useMemo(() => {
+    const raw = parseFloat(targetInputText.trim());
+    if (!Number.isFinite(raw) || raw <= 0) return '500 KB';
+    return `${targetInputText.trim()} ${targetUnit}`;
+  }, [targetInputText, targetUnit]);
+
+  const revokeResultUrls = useCallback(() => {
+    for (const url of resultUrlsRef.current) {
       URL.revokeObjectURL(url);
     }
-    activeUrlsRef.current = [];
+    resultUrlsRef.current = [];
   }, []);
 
   useEffect(() => {
+    const sUrls = sourceUrlsRef.current;
     return () => {
-      revokeAllTrackedUrls();
+      processRunRef.current++;
+      sUrls.forEach((u) => URL.revokeObjectURL(u));
+      sUrls.clear();
+      revokeResultUrls();
     };
-  }, [revokeAllTrackedUrls]);
+  }, [revokeResultUrls]);
 
   const resolveOutputMime = useCallback(
     (
@@ -101,183 +129,171 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
     []
   );
 
-  const processQueue = useCallback(
-    async (
-      files: File[],
-      activeMode: CompressionMode,
-      activeQuality: number,
-      activeTargetKB: number,
-      formatPref: OutputFormat,
-      lockRes: boolean
+  const handleStartCompression = async () => {
+    if (queuedSources.length === 0) return;
+
+    const runId = ++processRunRef.current;
+    const startTime = performance.now();
+    setIsProcessing(true);
+    setJustCompletedMs(null);
+    setErrorMsg(null);
+    setSettingsDirty(false);
+    setProgressState({ percent: 0, stage: 'Starting local compression…' });
+    await yieldFrame(16);
+
+    const nextResults: CompressedEntry[] = [];
+    const createdUrls: string[] = [];
+
+    const updateFileProgress = (
+      fileIndex: number,
+      localPct: number,
+      stage: string,
+      fileName: string
     ) => {
-      if (files.length === 0) {
-        revokeAllTrackedUrls();
-        setResults([]);
-        setSelectedId(null);
-        setJustCompletedMs(null);
-        return;
-      }
+      const overall = Math.round(((fileIndex + localPct / 100) / queuedSources.length) * 100);
+      setProgressState({
+        percent: Math.min(99, Math.max(0, overall)),
+        stage,
+        detail:
+          queuedSources.length > 1
+            ? `File ${fileIndex + 1} of ${queuedSources.length} · ${fileName}`
+            : fileName,
+      });
+    };
 
-      const runId = ++processRunRef.current;
-      const startTime = performance.now();
-      setIsProcessing(true);
-      setJustCompletedMs(null);
-      setErrorMsg(null);
-      setProgressState({ percent: 0, stage: 'Starting local queue…' });
-      await yieldFrame(16);
-
-      const nextResults: CompressedEntry[] = [];
-      const createdUrls: string[] = [];
-
-      const updateFileProgress = (fileIndex: number, localPct: number, stage: string, fileName: string) => {
-        const overall = Math.round(((fileIndex + localPct / 100) / files.length) * 100);
-        setProgressState({
-          percent: Math.min(99, Math.max(0, overall)),
-          stage,
-          detail: files.length > 1 ? `File ${fileIndex + 1} of ${files.length} · ${fileName}` : fileName,
-        });
-      };
-
-      try {
-        for (let i = 0; i < files.length; i++) {
-          if (processRunRef.current !== runId) {
-            createdUrls.forEach((u) => URL.revokeObjectURL(u));
-            return;
-          }
-
-          const file = files[i];
-          const safeKB = Math.max(5, Number.isFinite(activeTargetKB) ? activeTargetKB : 50);
-
-          updateFileProgress(i, 10, 'Decoding image…', file.name);
-          await yieldFrame(16);
-
-          const decoded = await decodeImageFast(file);
-          let workingCanvas: HTMLCanvasElement;
-
-          try {
-            updateFileProgress(i, 35, 'Scaling resolution…', file.name);
-            await yieldFrame(16);
-
-            const { width: targetW, height: targetH } = computeSmartScaledDims(
-              decoded.width,
-              decoded.height,
-              {
-                lockOriginal: lockRes,
-                targetKB: activeMode === 'target-kb' ? safeKB : undefined,
-              }
-            );
-
-            const outMime = resolveOutputMime(file, activeMode, formatPref);
-            const fillBg = outMime === 'image/jpeg' ? '#FFFFFF' : undefined;
-            workingCanvas = drawScaledCanvas(
-              decoded.source,
-              decoded.width,
-              decoded.height,
-              targetW,
-              targetH,
-              fillBg
-            );
-          } finally {
-            decoded.release();
-          }
-
-          if (processRunRef.current !== runId) {
-            createdUrls.forEach((u) => URL.revokeObjectURL(u));
-            return;
-          }
-
-          const outMime = resolveOutputMime(file, activeMode, formatPref);
-          updateFileProgress(
-            i,
-            75,
-            activeMode === 'target-kb' ? `Optimizing to ≤ ${safeKB} KB…` : 'Optimizing quality…',
-            file.name
-          );
-          await yieldFrame(16);
-
-          let compressedBlob: Blob;
-          let finalW = workingCanvas.width;
-          let finalH = workingCanvas.height;
-
-          if (activeMode === 'target-kb') {
-            const res = await compressCanvasToTargetKB(
-              workingCanvas,
-              outMime,
-              safeKB,
-              0,
-              (subPct, subStage) => {
-                const mapped = 65 + Math.round((subPct / 100) * 30);
-                updateFileProgress(i, mapped, subStage, file.name);
-              }
-            );
-            compressedBlob = res.blob;
-            finalW = res.width;
-            finalH = res.height;
-          } else {
-            const q = Math.max(0.1, Math.min(1, activeQuality / 100));
-            compressedBlob = await canvasToBlob(
-              workingCanvas,
-              outMime,
-              outMime === 'image/png' ? undefined : q
-            );
-          }
-
-          // Release canvas buffer explicitly
-          workingCanvas.width = 0;
-          workingCanvas.height = 0;
-
-          const origUrl = URL.createObjectURL(file);
-          const compUrl = URL.createObjectURL(compressedBlob);
-          createdUrls.push(origUrl, compUrl);
-
-          nextResults.push({
-            id: `${file.name}-${file.size}-${i}`,
-            file,
-            originalBytes: file.size,
-            compressedBlob,
-            compressedBytes: compressedBlob.size,
-            width: finalW,
-            height: finalH,
-            outputMime: outMime,
-            originalPreviewUrl: origUrl,
-            compressedPreviewUrl: compUrl,
-          });
-        }
-
+    try {
+      for (let i = 0; i < queuedSources.length; i++) {
         if (processRunRef.current !== runId) {
           createdUrls.forEach((u) => URL.revokeObjectURL(u));
           return;
         }
 
-        setProgressState({ percent: 100, stage: 'Complete!' });
+        const item = queuedSources[i];
+        const file = item.file;
+        const safeKB = parsedTargetKB;
+
+        updateFileProgress(i, 10, 'Decoding image…', file.name);
         await yieldFrame(16);
 
-        revokeAllTrackedUrls();
-        activeUrlsRef.current = createdUrls;
-        setResults(nextResults);
-        setSelectedId((prev) =>
-          prev && nextResults.some((r) => r.id === prev) ? prev : nextResults[0]?.id ?? null
-        );
-        setJustCompletedMs(Math.round(performance.now() - startTime));
-      } catch (err) {
-        createdUrls.forEach((u) => URL.revokeObjectURL(u));
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to compress image.');
-      } finally {
-        if (processRunRef.current === runId) {
-          setIsProcessing(false);
-        }
-      }
-    },
-    [resolveOutputMime, revokeAllTrackedUrls]
-  );
+        const decoded = await decodeImageFast(file);
+        let workingCanvas: HTMLCanvasElement;
+        const outMime = resolveOutputMime(file, mode, outputFormat);
 
-  useEffect(() => {
-    if (sourceFiles.length === 0) return;
-    const timer = setTimeout(() => {
-      processQueue(sourceFiles, mode, quality, targetKB, outputFormat, lockOriginalRes);
-    }, 120);
-    return () => clearTimeout(timer);
-  }, [sourceFiles, mode, quality, targetKB, outputFormat, lockOriginalRes, processQueue]);
+        try {
+          updateFileProgress(i, 32, 'Preparing high-res canvas…', file.name);
+          await yieldFrame(16);
+
+          // Full/high resolution up to 2560px first so targets like 500 KB stay razor-sharp
+          const { width: targetW, height: targetH } = computeSmartScaledDims(
+            decoded.width,
+            decoded.height,
+            {
+              lockOriginal: lockOriginalRes,
+              targetKB: mode === 'target-kb' ? safeKB : undefined,
+              maxDimension: 2560,
+            }
+          );
+
+          const fillBg = outMime === 'image/jpeg' ? '#FFFFFF' : undefined;
+          workingCanvas = drawScaledCanvas(
+            decoded.source,
+            decoded.width,
+            decoded.height,
+            targetW,
+            targetH,
+            fillBg
+          );
+        } finally {
+          decoded.release();
+        }
+
+        if (processRunRef.current !== runId) {
+          workingCanvas.width = 0;
+          workingCanvas.height = 0;
+          createdUrls.forEach((u) => URL.revokeObjectURL(u));
+          return;
+        }
+
+        updateFileProgress(
+          i,
+          55,
+          mode === 'target-kb' ? `Targeting ≤ ${safeKB} KB…` : 'Encoding image…',
+          file.name
+        );
+        await yieldFrame(16);
+
+        let compressedBlob: Blob;
+        let finalW = workingCanvas.width;
+        let finalH = workingCanvas.height;
+
+        if (mode === 'target-kb') {
+          const res = await compressCanvasToTargetKB(
+            workingCanvas,
+            outMime,
+            safeKB,
+            0,
+            (subPct, subStage) => {
+              const mapped = 55 + Math.round((subPct / 100) * 40);
+              updateFileProgress(i, mapped, subStage, file.name);
+            }
+          );
+          compressedBlob = res.blob;
+          finalW = res.width;
+          finalH = res.height;
+        } else {
+          const q = Math.max(0.1, Math.min(1, quality / 100));
+          compressedBlob = await canvasToBlob(
+            workingCanvas,
+            outMime,
+            outMime === 'image/png' ? undefined : q
+          );
+        }
+
+        workingCanvas.width = 0;
+        workingCanvas.height = 0;
+
+        const origUrl = URL.createObjectURL(file);
+        const compUrl = URL.createObjectURL(compressedBlob);
+        createdUrls.push(origUrl, compUrl);
+
+        nextResults.push({
+          id: item.id,
+          file,
+          originalBytes: file.size,
+          compressedBlob,
+          compressedBytes: compressedBlob.size,
+          width: finalW,
+          height: finalH,
+          outputMime: outMime,
+          originalPreviewUrl: origUrl,
+          compressedPreviewUrl: compUrl,
+        });
+      }
+
+      if (processRunRef.current !== runId) {
+        createdUrls.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
+
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
+      revokeResultUrls();
+      resultUrlsRef.current = createdUrls;
+      setResults(nextResults);
+      setSelectedId((prev) =>
+        prev && nextResults.some((r) => r.id === prev) ? prev : nextResults[0]?.id ?? null
+      );
+      setJustCompletedMs(Math.round(performance.now() - startTime));
+    } catch (err) {
+      createdUrls.forEach((u) => URL.revokeObjectURL(u));
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to compress image.');
+    } finally {
+      if (processRunRef.current === runId) {
+        setIsProcessing(false);
+      }
+    }
+  };
 
   const handleFilesSelected = (incoming: FileList | File[]) => {
     const valid = Array.from(incoming).filter(
@@ -290,16 +306,38 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
       return;
     }
     setErrorMsg(null);
-    setProgressState({ percent: 0, stage: 'Queued…' });
-    setSourceFiles((prev) => [...prev, ...valid]);
+    setJustCompletedMs(null);
+    const added: QueuedSource[] = valid.map((file, idx) => {
+      const url = URL.createObjectURL(file);
+      sourceUrlsRef.current.add(url);
+      return {
+        id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
+        file,
+        previewUrl: url,
+      };
+    });
+    setQueuedSources((prev) => [...prev, ...added]);
+    setResults([]);
+    setSelectedId(null);
+    setSettingsDirty(false);
   };
 
   const handleTrySample = async () => {
     setLoadingSample(true);
-    setProgressState({ percent: 0, stage: 'Generating sample…' });
+    setErrorMsg(null);
     try {
       const sample = await createSamplePhotoFile('pixelvault_sunset_sample.png');
-      setSourceFiles([sample]);
+      queuedSources.forEach((q) => {
+        URL.revokeObjectURL(q.previewUrl);
+        sourceUrlsRef.current.delete(q.previewUrl);
+      });
+      const url = URL.createObjectURL(sample);
+      sourceUrlsRef.current.add(url);
+      revokeResultUrls();
+      setResults([]);
+      setSelectedId(null);
+      setJustCompletedMs(null);
+      setQueuedSources([{ id: `${sample.name}-${Date.now()}`, file: sample, previewUrl: url }]);
     } catch {
       setErrorMsg('Could not generate sample photo.');
     } finally {
@@ -307,19 +345,32 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
     }
   };
 
-  const handleRemoveEntry = (idx: number) => {
-    setSourceFiles((prev) => prev.filter((_, i) => i !== idx));
+  const handleRemoveQueued = (id: string) => {
+    setQueuedSources((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+        sourceUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((p) => p.id !== id);
+    });
+    setResults((prev) => prev.filter((r) => r.id !== id));
   };
 
   const handleClearAll = () => {
     processRunRef.current++;
-    revokeAllTrackedUrls();
-    setSourceFiles([]);
+    queuedSources.forEach((q) => {
+      URL.revokeObjectURL(q.previewUrl);
+      sourceUrlsRef.current.delete(q.previewUrl);
+    });
+    revokeResultUrls();
+    setQueuedSources([]);
     setResults([]);
     setSelectedId(null);
     setJustCompletedMs(null);
-    setProgressState({ percent: 0, stage: 'Idle' });
+    setProgressState({ percent: 0, stage: 'Ready' });
     setErrorMsg(null);
+    setSettingsDirty(false);
   };
 
   const handleDownloadSingle = (entry: CompressedEntry) => {
@@ -349,6 +400,10 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
     }
   };
 
+  const markDirty = () => {
+    if (results.length > 0) setSettingsDirty(true);
+  };
+
   const selectedEntry = results.find((r) => r.id === selectedId) ?? results[0] ?? null;
   const totalOriginal = results.reduce((acc, r) => acc + r.originalBytes, 0);
   const totalCompressed = results.reduce((acc, r) => acc + r.compressedBytes, 0);
@@ -356,8 +411,9 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
 
   return (
     <ToolShell
+      toolId="compressor"
       title="Smart Image Compressor"
-      subtitle="Instant < 1.5s compression for JPG, PNG & WebP with exact KB binary search."
+      subtitle="Instant < 1.5s compression for JPG, PNG & WebP with exact KB/MB binary search."
       accentColor="emerald"
       onBack={onBack}
       onLoadSample={handleTrySample}
@@ -370,18 +426,24 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
           <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 self-start">
             <button
               type="button"
-              onClick={() => setMode('target-kb')}
+              onClick={() => {
+                setMode('target-kb');
+                markDirty();
+              }}
               className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
                 mode === 'target-kb'
                   ? 'bg-emerald-500 text-slate-950 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Exact Target (KB)
+              Exact Target (KB/MB)
             </button>
             <button
               type="button"
-              onClick={() => setMode('quality')}
+              onClick={() => {
+                setMode('quality');
+                markDirty();
+              }}
               className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
                 mode === 'quality'
                   ? 'bg-emerald-500 text-slate-950 shadow-sm'
@@ -398,10 +460,13 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
               <input
                 type="checkbox"
                 checked={lockOriginalRes}
-                onChange={(e) => setLockOriginalRes(e.target.checked)}
+                onChange={(e) => {
+                  setLockOriginalRes(e.target.checked);
+                  markDirty();
+                }}
                 className="w-4 h-4 rounded accent-emerald-500"
               />
-              <span>Lock original px</span>
+              <span>Lock Original Resolution</span>
             </label>
 
             <div className="flex items-center gap-2">
@@ -414,7 +479,10 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
               <select
                 id="comp-format"
                 value={outputFormat}
-                onChange={(e) => setOutputFormat(e.target.value as OutputFormat)}
+                onChange={(e) => {
+                  setOutputFormat(e.target.value as OutputFormat);
+                  markDirty();
+                }}
                 className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
                 <option value="auto">Auto (Smart)</option>
@@ -427,45 +495,95 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
         </div>
 
         {mode === 'target-kb' ? (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <label
                 htmlFor="target-kb-input"
                 className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300"
               >
-                Max File Size (KB):
+                Max File Size:
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <input
                   id="target-kb-input"
                   type="number"
-                  min={5}
-                  max={10240}
-                  value={targetKB}
-                  onChange={(e) => setTargetKB(Math.max(5, Number(e.target.value) || 50))}
+                  inputMode="decimal"
+                  step={targetUnit === 'MB' ? '0.1' : '1'}
+                  min={targetUnit === 'MB' ? 0.05 : 5}
+                  max={targetUnit === 'MB' ? 25 : 25600}
+                  value={targetInputText}
+                  onChange={(e) => {
+                    setTargetInputText(e.target.value);
+                    markDirty();
+                  }}
+                  placeholder={targetUnit === 'MB' ? '1.2' : '500'}
                   className="w-24 min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">KB</span>
+                <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+                  {(['KB', 'MB'] as TargetUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => {
+                        if (u === targetUnit) return;
+                        const num = parseFloat(targetInputText);
+                        if (Number.isFinite(num) && num > 0) {
+                          if (u === 'MB') {
+                            setTargetInputText(String(Number((num / 1024).toFixed(2))));
+                          } else {
+                            setTargetInputText(String(Math.round(num * 1024)));
+                          }
+                        } else {
+                          setTargetInputText(u === 'MB' ? '1.2' : '500');
+                        }
+                        setTargetUnit(u);
+                        markDirty();
+                      }}
+                      className={`min-h-[36px] px-2.5 rounded-lg font-mono text-xs font-semibold transition-colors ${
+                        targetUnit === u
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
               </div>
+
               <div className="flex flex-wrap items-center gap-1.5">
-                {[20, 50, 100, 200, 500].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setTargetKB(preset)}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-95 ${
-                      targetKB === preset
-                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {preset} KB
-                  </button>
-                ))}
+                {[
+                  { label: '20 KB', val: '20', unit: 'KB' as TargetUnit },
+                  { label: '50 KB', val: '50', unit: 'KB' as TargetUnit },
+                  { label: '150 KB', val: '150', unit: 'KB' as TargetUnit },
+                  { label: '500 KB', val: '500', unit: 'KB' as TargetUnit },
+                  { label: '1.2 MB', val: '1.2', unit: 'MB' as TargetUnit },
+                ].map((preset) => {
+                  const active =
+                    targetUnit === preset.unit && targetInputText.trim() === preset.val;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setTargetUnit(preset.unit);
+                        setTargetInputText(preset.val);
+                        markDirty();
+                      }}
+                      className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-95 ${
+                        active
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Auto-scales oversized camera shots for sub-second 6-step binary search under {targetKB} KB.
+              Runs binary search at high resolution (up to 2560px) first for tight precision near {targetDisplayLabel}; only steps down dimensions if quality 0.25 still exceeds the limit.
             </p>
           </div>
         ) : (
@@ -488,12 +606,15 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
               max={100}
               step={1}
               value={quality}
-              onChange={(e) => setQuality(Number(e.target.value))}
+              onChange={(e) => {
+                setQuality(Number(e.target.value));
+                markDirty();
+              }}
               className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
             />
             <div className="flex justify-between text-[11px] font-mono text-slate-500">
               <span>10% (Smallest)</span>
-              <span>65% (Balanced)</span>
+              <span>75% (Balanced)</span>
               <span>100% (Max)</span>
             </div>
           </div>
@@ -529,7 +650,7 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
               Tap to choose JPG, PNG, or WebP images
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Hardware-accelerated decoding &amp; instant memory cleanup for 7.5 MB+ photos.
+              Adjust your exact KB target or quality first, then tap Compress Image to start.
             </p>
           </div>
           <button
@@ -538,7 +659,7 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
           >
             <ImagePlus className="w-4 h-4" />
-            <span>Select Images</span>
+            <span>{queuedSources.length > 0 ? 'Add More Images' : 'Select Images'}</span>
           </button>
         </div>
       </div>
@@ -552,7 +673,80 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
         </div>
       )}
 
-      {/* Real-Time Progress Bar (Always initializes at 0% -> 100%) */}
+      {/* Queued Preview & Explicit Confirmation Action */}
+      {queuedSources.length > 0 && !isProcessing && (
+        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                Ready Queue ({queuedSources.length} {queuedSources.length === 1 ? 'image' : 'images'})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {mode === 'target-kb'
+                  ? `Target limit: ≤ ${targetDisplayLabel} (${parsedTargetKB} KB)`
+                  : `Quality: ${quality}%`}
+                {settingsDirty ? ' · Settings updated — compress again to refresh output' : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-all active:scale-95"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear Queue</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {queuedSources.map((src) => (
+              <div
+                key={src.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={src.previewUrl}
+                    alt={src.file.name}
+                    className="w-11 h-11 rounded-lg object-cover bg-slate-200 dark:bg-slate-800 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {src.file.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {formatBytes(src.file.size)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveQueued(src.id)}
+                  aria-label={`Remove ${src.file.name}`}
+                  className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleStartCompression}
+            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 shadow-sm"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>
+              {results.length > 0
+                ? `Re-Compress ${queuedSources.length === 1 ? 'Image' : `${queuedSources.length} Images`}`
+                : `Compress ${queuedSources.length === 1 ? 'Image' : `${queuedSources.length} Images`}`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Real-Time Progress Bar (0% -> 100%) */}
       {isProcessing && (
         <ProcessingProgressBar
           percent={progressState.percent}
@@ -584,14 +778,6 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleClearAll}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-all active:scale-95"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Clear</span>
-              </button>
               {results.length === 1 ? (
                 <button
                   type="button"
@@ -638,7 +824,7 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
 
           {results.length > 1 && (
             <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-              {results.map((entry, idx) => {
+              {results.map((entry) => {
                 const pct = calcSavingsPercent(entry.originalBytes, entry.compressedBytes);
                 const active = selectedEntry?.id === entry.id;
                 return (
@@ -664,7 +850,7 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
                         </p>
                         <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                           {formatBytes(entry.originalBytes)} → {formatBytes(entry.compressedBytes)} (
-                          {pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`})
+                          {pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`}) · {entry.width}×{entry.height}
                         </p>
                       </div>
                     </button>
@@ -677,14 +863,6 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
                         className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95"
                       >
                         <Download className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveEntry(idx)}
-                        aria-label={`Remove ${entry.file.name}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95"
-                      >
-                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>

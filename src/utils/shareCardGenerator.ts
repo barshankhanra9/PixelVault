@@ -128,7 +128,7 @@ export async function generateAndDownloadShareCard(
   ctx.fillText('100% OFFLINE & PRIVATE', 128, 269);
 
   // Main Tool Kicker & Headline
-  const kicker = tool ? tool.metaLabel.toUpperCase() : '8 FREE OFFLINE UTILITIES';
+  const kicker = tool ? tool.metaLabel.toUpperCase() : '12 FREE OFFLINE UTILITIES';
   ctx.fillStyle = accent;
   ctx.font = '700 28px "JetBrains Mono", monospace';
   ctx.fillText(kicker, 96, 390);
@@ -161,7 +161,7 @@ export async function generateAndDownloadShareCard(
     : [
         'Compress JPG, PNG & WebP to exact 20KB–50KB limits in < 1.5s.',
         'Format Indian exam photos & signatures (SSC, UPSC, IBPS, NEET).',
-        'Compress, merge, split PDFs & strip hidden EXIF/GPS metadata.',
+        'Scan documents, merge ID cards, edit PDFs & generate custom QR codes.',
       ];
 
   ctx.fillStyle = '#131A2A';
@@ -219,4 +219,31 @@ export async function generateAndDownloadShareCard(
     canvas.width = 0;
     canvas.height = 0;
   }
+}
+
+/**
+ * Downloads the exact 1200x630 editorial typography promo card PNG shown in the Share modal,
+ * falling back to local Canvas story card generation if offline and uncached.
+ */
+export async function downloadPromoCardImage(
+  tool: ToolMeta | null,
+  shareUrl: string
+): Promise<void> {
+  const slug = tool ? tool.id : 'home';
+  const ogPath = tool ? tool.ogImage : HOME_SEO.ogImage;
+
+  try {
+    const res = await fetch(ogPath, { cache: 'force-cache' });
+    if (res.ok) {
+      const blob = await res.blob();
+      if (blob.size > 1000) {
+        downloadBlob(blob, `pixelvault-${slug}-promo-card.png`);
+        return;
+      }
+    }
+  } catch {
+    // Fallback to offline canvas generator below
+  }
+
+  await generateAndDownloadShareCard(tool, shareUrl);
 }

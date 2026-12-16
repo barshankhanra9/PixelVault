@@ -139,24 +139,19 @@ export function drawScaledCanvas(
 }
 
 /**
- * Computes smart initial dimensions for oversized camera photos (> 2500px)
- * so 7.5MB+ photos process in < 1.5s while remaining razor sharp.
+ * Computes smart initial dimensions for oversized camera photos (> 2560px)
+ * so high-resolution photos process quickly while preserving full clarity up to 2560px.
  */
 export function computeSmartScaledDims(
   width: number,
   height: number,
-  options: { lockOriginal?: boolean; targetKB?: number }
+  options: { lockOriginal?: boolean; targetKB?: number; maxDimension?: number }
 ): { width: number; height: number; wasScaled: boolean } {
   if (options.lockOriginal) {
     return { width, height, wasScaled: false };
   }
   const longest = Math.max(width, height);
-  const cap =
-    options.targetKB !== undefined && options.targetKB <= 500
-      ? 1200
-      : longest > 2500
-      ? 1920
-      : longest;
+  const cap = options.maxDimension ?? 2560;
 
   if (longest <= cap) {
     return { width, height, wasScaled: false };
@@ -178,9 +173,8 @@ export interface TargetCompressResult {
 }
 
 /**
- * Fast 6-step Binary Search (quality 0.15 -> 0.95) using native hardware-accelerated
- * canvas.toBlob(). If quality 0.15 still exceeds targetKB (e.g. 10 KB signature or 20 KB photo),
- * automatically steps dimensions down by 20% (0.8x) per pass and re-runs binary search.
+ * High-precision 8-step Binary Search (quality 0.25 -> 0.96) at full/high resolution first.
+ * Only steps dimensions down by 20% (0.8x) per pass if quality 0.25 still exceeds targetKB.
  */
 export async function compressCanvasToTargetKB(
   sourceCanvas: HTMLCanvasElement,
@@ -232,9 +226,9 @@ export async function compressCanvasToTargetKB(
   let fallbackQ = 0.5;
   let fallbackScale = 1;
 
-  for (let dimPass = 0; dimPass < 6; dimPass++) {
+  for (let dimPass = 0; dimPass < 7; dimPass++) {
     if (dimPass > 0) {
-      scale *= 0.8; // 20% dimension step-down when quality 0.15 is still above targetKB
+      scale *= 0.8; // 20% dimension step-down only when quality 0.25 still exceeds targetKB
       workingCanvas = drawScaledCanvas(
         sourceCanvas,
         sourceCanvas.width,
@@ -243,39 +237,42 @@ export async function compressCanvasToTargetKB(
         sourceCanvas.height * scale,
         fillBg
       );
-      onProgress?.(Math.min(88, 60 + dimPass * 5), 'Resizing & re-optimizing…');
+      onProgress?.(Math.min(88, 60 + dimPass * 4), 'Resizing & re-optimizing…');
       await yieldFrame(12);
     }
 
-    const maxBlob = await canvasToBlob(workingCanvas, mimeType, 0.95);
+    const maxQuality = 0.96;
+    const minQuality = dimPass >= 6 ? 0.14 : 0.25;
+
+    const maxBlob = await canvasToBlob(workingCanvas, mimeType, maxQuality);
     if (maxBlob.size <= targetBytes && maxBlob.size >= minBytes) {
       return {
         blob: maxBlob,
         width: workingCanvas.width,
         height: workingCanvas.height,
-        qualityUsed: 0.95,
+        qualityUsed: maxQuality,
         scaleUsed: scale,
       };
     }
 
-    const minBlob = await canvasToBlob(workingCanvas, mimeType, 0.15);
+    const minBlob = await canvasToBlob(workingCanvas, mimeType, minQuality);
     fallbackBlob = minBlob;
     fallbackW = workingCanvas.width;
     fallbackH = workingCanvas.height;
-    fallbackQ = 0.15;
+    fallbackQ = minQuality;
     fallbackScale = scale;
 
     if (minBlob.size > targetBytes) {
-      // Even at 0.15 quality it exceeds targetKB; step down 20% and retry
+      // Even at 0.25 quality it exceeds targetKB; step down 20% and retry
       continue;
     }
 
-    // Fast 6-step binary search between 0.15 and 0.95
-    let low = 0.15;
-    let high = 0.95;
-    let bestUnder: { blob: Blob; q: number } = { blob: minBlob, q: 0.15 };
+    // Precision 8-step binary search between minQuality and maxQuality
+    let low = minQuality;
+    let high = maxQuality;
+    let bestUnder: { blob: Blob; q: number } = { blob: minBlob, q: minQuality };
 
-    for (let step = 0; step < 6; step++) {
+    for (let step = 0; step < 8; step++) {
       const mid = (low + high) / 2;
       const probe = await canvasToBlob(workingCanvas, mimeType, mid);
       if (probe.size <= targetBytes) {

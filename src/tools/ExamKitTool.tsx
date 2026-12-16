@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
   FileCheck2,
   ImagePlus,
   PenTool,
+  Play,
   Upload,
   UserSquare2,
 } from 'lucide-react';
@@ -75,10 +76,6 @@ const EXAM_PRESETS: ExamPresetConfig[] = [
   },
 ];
 
-/**
- * Fast pixel-level luminance thresholding that turns grey/warm camera paper
- * shadows into pure #FFFFFF while keeping blue or black ink crisp and dark.
- */
 function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): void {
   if (strengthPct <= 0) return;
   const ctx = canvas.getContext('2d');
@@ -87,7 +84,6 @@ function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): voi
   const d = imgData.data;
   const factor = strengthPct / 100;
 
-  // Estimate dominant paper background luminance via fast histogram sampling
   const histogram = new Uint32Array(256);
   const stride = Math.max(4, Math.floor(d.length / 40000) * 4);
   let sampleCount = 0;
@@ -126,7 +122,6 @@ function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): voi
       tg = 255;
       tb = 255;
     } else if (lum <= blackPoint) {
-      // Preserve blue pen hue while deepening ink contrast
       const minC = Math.min(r, g, b);
       const isBlueInk = b - r > 18 && b - g > 8;
       if (isBlueInk) {
@@ -164,6 +159,7 @@ interface ExamKitToolProps {
 const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
   const [presetId, setPresetId] = useState<ExamPresetId>('passport');
   const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
 
   const [addNameDateStrip, setAddNameDateStrip] = useState<boolean>(true);
   const [candidateName, setCandidateName] = useState<string>('AARAV SHARMA');
@@ -173,7 +169,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progressState, setProgressState] = useState<{ percent: number; stage: string }>({
     percent: 0,
-    stage: 'Idle',
+    stage: 'Ready',
   });
   const [justCompletedMs, setJustCompletedMs] = useState<number | null>(null);
 
@@ -185,24 +181,37 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const sourceUrlRef = useRef<string | null>(null);
   const processRunRef = useRef(0);
 
   useEffect(() => {
     return () => {
+      processRunRef.current++;
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
     };
   }, []);
 
   const handleLoadFile = (file: File) => {
     setErrorMsg(null);
-    setProgressState({ percent: 0, stage: 'Starting…' });
+    setJustCompletedMs(null);
+    setOutputBlob(null);
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+
+    if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
+    const sUrl = URL.createObjectURL(file);
+    sourceUrlRef.current = sUrl;
+    setSourcePreviewUrl(sUrl);
     setSourceFile(file);
   };
 
   const loadSampleForPreset = async (targetPreset: ExamPresetId) => {
     setLoadingSample(true);
     setErrorMsg(null);
-    setProgressState({ percent: 0, stage: 'Generating sample…' });
     try {
       const sample =
         targetPreset === 'passport'
@@ -216,7 +225,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
     }
   };
 
-  const processExamFile = useCallback(async () => {
+  const processExamFile = async () => {
     if (!sourceFile) return;
 
     const runId = ++processRunRef.current;
@@ -402,7 +411,6 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
         preset.minKB
       );
 
-      // Ensure portal minimum KB is satisfied cleanly when source is ultra-minimal
       if (preset.minKB > 0 && result.blob.size < preset.minKB * 1024) {
         const highQ = await canvasToBlob(canvas, 'image/jpeg', 0.99);
         if (highQ.size >= preset.minKB * 1024 && highQ.size <= preset.maxKB * 1024) {
@@ -421,6 +429,8 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
             preset.maxKB - 2,
             preset.minKB
           );
+          upCanvas.width = 0;
+          upCanvas.height = 0;
           if (upRes.blob.size > result.blob.size && upRes.blob.size <= preset.maxKB * 1024) {
             result = upRes;
           }
@@ -450,15 +460,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
         setIsProcessing(false);
       }
     }
-  }, [sourceFile, presetId, addNameDateStrip, candidateName, photoDate, paperFixStrength]);
-
-  useEffect(() => {
-    if (!sourceFile) return;
-    const timer = setTimeout(() => {
-      processExamFile();
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [sourceFile, processExamFile]);
+  };
 
   const activePreset = EXAM_PRESETS.find((p) => p.id === presetId) ?? EXAM_PRESETS[0];
   const outputKB = outputBlob ? outputBlob.size / 1024 : 0;
@@ -475,6 +477,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
 
   return (
     <ToolShell
+      toolId="exam-kit"
       title="Indian Exam Photo & Signature Kit"
       subtitle="Format Passport photos, Signatures & ID scans to exact SSC, UPSC & PAN limits."
       accentColor="amber"
@@ -558,7 +561,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                 Upload your {activePreset.label.toLowerCase()}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Processed completely offline — ideal for Aadhaar, PAN, and exam portals.
+                Configure Name/DOP strip or paper cleanup before generating your portal JPG.
               </p>
             </div>
             <button
@@ -688,23 +691,43 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                 </div>
               )}
 
-              <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
+                  onClick={processExamFile}
+                  disabled={isProcessing}
+                  className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
                 >
-                  Change Photo
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>
+                    {isProcessing
+                      ? 'Generating Exam JPG…'
+                      : outputBlob
+                      ? `Regenerate ${activePreset.label}`
+                      : `Generate ${activePreset.label}`}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  disabled={!outputBlob || isProcessing}
-                  className="min-h-[44px] flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download JPG</span>
-                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
+                  >
+                    Change Photo
+                  </button>
+                  {outputBlob && (
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      disabled={isProcessing}
+                      className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Download JPG</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -724,24 +747,26 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({ onBack }) => {
                   <div className="flex items-center gap-2">
                     <CheckCircle2
                       className={`w-4 h-4 shrink-0 ${
-                        isInPortalRange ? 'text-emerald-500' : 'text-amber-500'
+                        outputBlob ? 'text-emerald-500' : 'text-amber-500'
                       }`}
                     />
                     <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                      {activePreset.label}
+                      {outputBlob ? activePreset.label : `Original Preview · ${sourceFile.name}`}
                     </span>
                   </div>
                 )}
                 <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                  {outputBlob ? formatBytes(outputBlob.size) : '—'} · {outDims.w} × {outDims.h} px
+                  {outputBlob
+                    ? `${formatBytes(outputBlob.size)} · ${outDims.w} × ${outDims.h} px`
+                    : `${formatBytes(sourceFile.size)} · Pending`}
                 </span>
               </div>
 
               <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center min-h-[280px]">
-                {previewUrl && (
+                {(previewUrl || sourcePreviewUrl) && (
                   <img
-                    src={previewUrl}
-                    alt={`${activePreset.label} output preview`}
+                    src={previewUrl ?? sourcePreviewUrl ?? undefined}
+                    alt={`${activePreset.label} preview`}
                     className="max-h-[380px] w-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60"
                   />
                 )}

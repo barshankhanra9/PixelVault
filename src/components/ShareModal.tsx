@@ -10,7 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { useShare } from '../context/ShareContext';
-import { generateAndDownloadShareCard } from '../utils/shareCardGenerator';
+import { HOME_SEO } from '../types/tools';
+import { downloadPromoCardImage } from '../utils/shareCardGenerator';
 
 const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -23,7 +24,7 @@ export const ShareModal: React.FC = () => {
     if (!activeShare) return;
     setGeneratingCard(true);
     try {
-      await generateAndDownloadShareCard(activeShare.tool, activeShare.url);
+      await downloadPromoCardImage(activeShare.tool, activeShare.url);
       setDownloadedCard(true);
       setTimeout(() => setDownloadedCard(false), 2500);
     } finally {
@@ -55,6 +56,11 @@ export const ShareModal: React.FC = () => {
       )}&url=${encodeURIComponent(activeShare.url)}`
     : '#';
 
+  const promoImageSrc = activeShare?.tool ? activeShare.tool.ogImage : HOME_SEO.ogImage;
+  const promoAlt = activeShare?.tool
+    ? `${activeShare.tool.title} editorial promo card`
+    : 'PixelVault editorial promo card';
+
   return (
     <>
       <AnimatePresence>
@@ -65,7 +71,7 @@ export const ShareModal: React.FC = () => {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={closeShareModal}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 16, scale: 0.97 }}
@@ -76,7 +82,7 @@ export const ShareModal: React.FC = () => {
               role="dialog"
               aria-modal="true"
               aria-labelledby="share-modal-title"
-              className="w-full max-w-md rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl space-y-4"
+              className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-2xl space-y-4"
             >
               {/* Header */}
               <div className="flex items-center justify-between gap-4">
@@ -106,7 +112,16 @@ export const ShareModal: React.FC = () => {
                 </button>
               </div>
 
-              {/* Pre-filled Message Preview */}
+              {/* Exact Custom Editorial Typography Card Preview */}
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-[#0B0F19] shadow-sm">
+                <img
+                  src={promoImageSrc}
+                  alt={promoAlt}
+                  className="w-full aspect-[1200/630] object-cover block"
+                />
+              </div>
+
+              {/* Pre-filled Message + Direct URL Copy */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-3.5 space-y-2">
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                   {activeShare.message}
@@ -168,7 +183,7 @@ export const ShareModal: React.FC = () => {
                 </a>
               </div>
 
-              {/* Download Shareable 9:16 Story / Status Card */}
+              {/* One-Tap Download Promo Card */}
               <div className="pt-1 border-t border-slate-100 dark:border-slate-800 space-y-2">
                 <button
                   type="button"
@@ -180,23 +195,21 @@ export const ShareModal: React.FC = () => {
                     <>
                       <Check className="w-4 h-4 text-emerald-500 shrink-0" />
                       <span className="text-emerald-600 dark:text-emerald-400">
-                        Story Card Downloaded!
+                        Promo Card Downloaded!
                       </span>
                     </>
                   ) : (
                     <>
                       <ImageIcon className="w-4 h-4 text-emerald-500 shrink-0" />
                       <span>
-                        {generatingCard
-                          ? 'Generating 9:16 Story Card…'
-                          : 'Download Shareable Tool Card'}
+                        {generatingCard ? 'Preparing Promo Card…' : 'Download Promo Card'}
                       </span>
                       <Download className="w-3.5 h-3.5 opacity-70 shrink-0" />
                     </>
                   )}
                 </button>
                 <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
-                  Exports a 1080×1920 promo card ready for Instagram Stories &amp; WhatsApp Status.
+                  Save this high-contrast PNG card to post directly to WhatsApp Status or Instagram Stories.
                 </p>
 
                 {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (

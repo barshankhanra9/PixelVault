@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, ImagePlus, Sparkles, Upload } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, ImagePlus, Play, Sparkles, Upload } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
 import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
 import { ToolShell } from '../components/ToolShell';
@@ -93,6 +93,7 @@ function drawBlurredBackdrop(
 
 const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
   const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
   const [naturalDims, setNaturalDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [presetId, setPresetId] = useState<AspectPresetId>('ig-4-5');
@@ -118,28 +119,49 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const sourceUrlRef = useRef<string | null>(null);
   const renderRunRef = useRef(0);
 
   useEffect(() => {
     return () => {
+      renderRunRef.current++;
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
     };
   }, []);
 
-  const handleLoadFile = (file: File) => {
+  const handleLoadFile = async (file: File) => {
     setErrorMsg(null);
     setPanX(0);
     setPanY(0);
-    setProgressState({ percent: 0, stage: 'Starting…' });
+    setJustCompletedMs(null);
+    setOutputBlob(null);
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+
+    if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
+    const sUrl = URL.createObjectURL(file);
+    sourceUrlRef.current = sUrl;
+    setSourcePreviewUrl(sUrl);
     setSourceFile(file);
+
+    try {
+      const dec = await decodeImageFast(file);
+      setNaturalDims({ w: dec.width, h: dec.height });
+      dec.release();
+    } catch {
+      // ignore dim probe
+    }
   };
 
   const handleTrySample = async () => {
     setLoadingSample(true);
-    setProgressState({ percent: 0, stage: 'Generating sample…' });
     try {
       const sample = await createSamplePhotoFile('pixelvault_social_sample.png');
-      handleLoadFile(sample);
+      await handleLoadFile(sample);
     } catch {
       setErrorMsg('Failed to generate sample image.');
     } finally {
@@ -147,7 +169,7 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
     }
   };
 
-  const renderOutput = useCallback(async () => {
+  const renderOutput = async () => {
     if (!sourceFile) return;
 
     const runId = ++renderRunRef.current;
@@ -221,7 +243,6 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
           ctx.drawImage(decoded.source, 0, 0, natW, natH, x, y, fitW, fitH);
           ctx.restore();
         } else {
-          // Exact crop coordinates computed directly in natural full-resolution image space
           let cropW = natW;
           let cropH = natH;
           if (srcRatio > dstRatio) {
@@ -275,15 +296,7 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
         setIsProcessing(false);
       }
     }
-  }, [sourceFile, presetId, noCropBlur, blurAmount, panX, panY, outputMime, quality]);
-
-  useEffect(() => {
-    if (!sourceFile) return;
-    const timer = setTimeout(() => {
-      renderOutput();
-    }, 90);
-    return () => clearTimeout(timer);
-  }, [sourceFile, renderOutput]);
+  };
 
   const handleDownload = () => {
     if (!outputBlob || !sourceFile) return;
@@ -294,6 +307,7 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
 
   return (
     <ToolShell
+      toolId="social-cropper"
       title="Social Cropper & Format Converter"
       subtitle="Full-resolution natural crop coordinates, format conversion & No-Crop blurred backdrop."
       accentColor="violet"
@@ -332,7 +346,7 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
                 Upload an image to crop or convert
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Supports JPG, PNG, and WebP — crops cleanly from natural full resolution.
+                Configure aspect ratio, backdrop blur, and output format before generating.
               </p>
             </div>
             <button
@@ -508,27 +522,47 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
                 )}
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
+              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
+                  onClick={renderOutput}
+                  disabled={isProcessing}
+                  className="min-h-[48px] w-full rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
                 >
-                  Replace Image
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>
+                    {isProcessing
+                      ? 'Rendering Frame…'
+                      : outputBlob
+                      ? 'Re-Apply Crop & Convert'
+                      : 'Apply Crop & Convert'}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  disabled={!outputBlob || isProcessing}
-                  className="min-h-[44px] flex-1 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download</span>
-                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
+                  >
+                    Replace Image
+                  </button>
+                  {outputBlob && (
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      disabled={isProcessing}
+                      className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Download</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Live Preview Column */}
+            {/* Preview Column */}
             <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {justCompletedMs !== null && !isProcessing ? (
@@ -538,18 +572,20 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
                   />
                 ) : (
                   <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-                    {sourceFile.name}
+                    Original Preview · {sourceFile.name}
                   </span>
                 )}
                 <span className="font-mono text-xs tabular-nums whitespace-nowrap text-slate-500 dark:text-slate-400">
-                  {outDims.w} × {outDims.h} px · {outputBlob ? formatBytes(outputBlob.size) : '—'}
+                  {outputBlob
+                    ? `${outDims.w} × ${outDims.h} px · ${formatBytes(outputBlob.size)}`
+                    : `${naturalDims.w || '—'} × ${naturalDims.h || '—'} px · ${formatBytes(sourceFile.size)}`}
                 </span>
               </div>
 
               <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-center min-h-[300px] sm:min-h-[380px]">
-                {previewUrl && (
+                {(previewUrl || sourcePreviewUrl) && (
                   <img
-                    src={previewUrl}
+                    src={previewUrl ?? sourcePreviewUrl ?? undefined}
                     alt="Social crop preview"
                     className="max-h-[420px] w-auto rounded-lg object-contain shadow-md"
                   />

@@ -345,6 +345,7 @@ const MergeSplitPdfTool: React.FC<MergeSplitPdfToolProps> = ({ onBack }) => {
 
   return (
     <ToolShell
+      toolId="merge-split-pdf"
       title="Merge & Split PDF"
       subtitle="Combine multiple PDFs or extract specific page ranges locally with zero RAM buildup."
       accentColor="rose"

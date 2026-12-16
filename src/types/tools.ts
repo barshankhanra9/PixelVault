@@ -1,16 +1,22 @@
 export type ToolId =
   | 'compressor'
   | 'exam-kit'
+  | 'doc-scanner'
+  | 'id-card-merger'
   | 'images-to-pdf'
   | 'merge-split-pdf'
+  | 'organize-pdf'
   | 'pdf-compressor'
   | 'pdf-to-images'
+  | 'qr-studio'
   | 'social-cropper'
   | 'watermark-privacy';
 
 export type NavTab = 'all' | 'exam' | 'pdf' | 'privacy';
 
 export type ToolCategory = 'image' | 'exam' | 'pdf' | 'social';
+
+export type HomeFilterId = 'all' | 'popular' | 'exam' | 'pdf' | 'image-qr';
 
 export interface ToolFaqItem {
   question: string;
@@ -24,34 +30,44 @@ export interface ToolMeta {
   shortTitle: string;
   description: string;
   category: ToolCategory;
+  categoryLabel: string;
   metaLabel: string;
+  badge?: 'POPULAR' | 'NEW';
   tab: Exclude<NavTab, 'all' | 'privacy'> | 'all';
+  filterGroups: Exclude<HomeFilterId, 'all'>[];
+  searchKeywords: string[];
   seoTitle: string;
   seoDescription: string;
+  ogTitle: string;
+  ogSubtitle: string;
   ogImage: string;
   shareMessage: string;
   howToSteps: string[];
   faqs: ToolFaqItem[];
 }
 
+export const SITE_URL = 'https://pixelvault.barshankhanra9.workers.dev';
+
 export const HOME_SEO = {
   path: '/',
-  title: 'PixelVault — Offline Image & PDF Utility Suite',
+  title: 'PixelVault — 12 Offline Image, Exam & PDF Tools',
   description:
-    '100% client-side image compressor, SSC/UPSC exam photo resizer, PDF compressor, PDF to images, and EXIF privacy cleaner with zero server uploads.',
+    '100% client-side image compressor, SSC/UPSC exam photo resizer, document scanner, ID card merger, PDF organizer, and QR studio with zero server uploads.',
+  ogTitle: '12 Offline Image, Exam & PDF Utilities',
+  ogSubtitle: 'Exact KB compression, SSC/UPSC exam kit, document scanner & PDF tools right in your browser.',
   ogImage: '/og/og-home.png',
   shareMessage:
-    'Compress photos to exact KB, format Indian exam photos, and edit PDFs free on PixelVault — 100% offline & private!',
+    'Compress photos to exact KB, scan docs, merge ID cards & edit PDFs free on PixelVault — 100% offline & private!',
 };
 
 export const PRIVACY_SEO = {
   path: '/privacy',
   title: 'Offline Privacy Architecture — PixelVault',
   description:
-    'Learn how PixelVault processes photos, Indian exam signatures, and PDFs 100% locally in your browser memory with zero server uploads.',
+    'Learn how PixelVault processes photos, Indian exam signatures, Aadhaar/PAN cards, and PDFs 100% locally in your browser memory with zero server uploads.',
   ogImage: '/og/og-home.png',
   shareMessage:
-    'PixelVault processes your photos, exam forms, and PDFs 100% offline in your browser with zero server uploads!',
+    'PixelVault processes your photos, exam forms, ID cards, and PDFs 100% offline in your browser with zero server uploads!',
 };
 
 export const TOOLS_CATALOG: ToolMeta[] = [
@@ -61,26 +77,32 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     title: 'Smart Image Compressor',
     shortTitle: 'Image Compressor',
     description:
-      'Shrink JPG, PNG & WebP by quality slider or exact KB target with split comparison and bulk ZIP.',
+      'Shrink JPG, PNG & WebP by quality slider or exact KB/MB target with split comparison and bulk ZIP.',
     category: 'image',
+    categoryLabel: 'IMAGE UTILITY',
     metaLabel: 'Exact KB · Bulk ZIP',
+    badge: 'POPULAR',
     tab: 'all',
-    seoTitle: 'Smart Image Compressor to Exact KB — PixelVault',
+    filterGroups: ['popular', 'exam', 'image-qr'],
+    searchKeywords: ['compress', 'kb', 'mb', '500kb', '20kb', '50kb', 'jpg', 'webp', 'png', 'zip', 'shrink'],
+    seoTitle: 'Smart Image Compressor to Exact KB/MB — PixelVault',
     seoDescription:
-      'Compress JPG, PNG, and WebP images to exact KB sizes (20KB, 50KB, 100KB) offline in your browser with before/after preview and bulk ZIP download.',
+      'Compress JPG, PNG, and WebP images to exact KB or MB sizes (20KB, 50KB, 500KB) offline in your browser with before/after preview and bulk ZIP download.',
+    ogTitle: 'Smart Image Compressor',
+    ogSubtitle: 'Compress JPG, PNG & WebP to exact KB or MB limits without losing sharpness.',
     ogImage: '/og/og-image-compressor.png',
     shareMessage:
       'Compress JPG, PNG & WebP photos to exact KB sizes free on PixelVault — 100% offline & private!',
     howToSteps: [
-      'Choose Exact Target (KB) or Quality Slider and select JPG, WebP, or Auto format.',
-      'Tap Select Images or Try Sample File to compress photos locally in under 1.5 seconds.',
+      'Select JPG, PNG, or WebP images or tap Try Sample File to preview your queue.',
+      'Pick Exact Target (KB/MB) or Quality Slider, then click Compress Image to start.',
       'Inspect clarity with the split comparison slider and download individually or as a .ZIP.',
     ],
     faqs: [
       {
-        question: 'How does Exact Target KB compression work without losing clarity?',
+        question: 'How does Exact Target KB compression keep photos sharp?',
         answer:
-          'PixelVault runs a fast 6-step binary search on JPEG/WebP quality and only steps down dimensions if needed, keeping text and faces crisp under your exact KB limit.',
+          'PixelVault runs an 8-step binary search at full/high resolution (up to 2560px) first and only steps down dimensions if quality 0.25 still exceeds your target KB.',
       },
       {
         question: 'Are my compressed photos uploaded to a server?',
@@ -102,18 +124,24 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'One-tap Passport (20–50 KB), Signature (10–20 KB), Name & Date strip, and white paper fixer.',
     category: 'exam',
+    categoryLabel: 'INDIAN EXAM KIT',
     metaLabel: 'SSC · UPSC · PAN',
+    badge: 'POPULAR',
     tab: 'exam',
+    filterGroups: ['popular', 'exam'],
+    searchKeywords: ['ssc', 'upsc', 'ibps', 'neet', 'jee', 'pan', 'passport', 'signature', '20kb', '50kb', '10kb', 'dop', 'exam'],
     seoTitle: 'SSC & UPSC Exam Photo & Signature Resizer (20KB–50KB) — PixelVault',
     seoDescription:
       'Resize passport photos to 20KB–50KB (3.5×4.5 cm) and signatures to 10KB–20KB for SSC, UPSC, IBPS, NEET, and PAN forms with white paper cleanup.',
+    ogTitle: 'Exam Photo & Signature Kit',
+    ogSubtitle: 'One-tap SSC, UPSC, IBPS & NEET passport (20–50 KB) and signature (10–20 KB) formatting.',
     ogImage: '/og/og-exam-photo-resizer.png',
     shareMessage:
-      'Shrink photos to exact KB & format Indian exam photos free on PixelVault — 100% offline & private!',
+      'Format SSC/UPSC passport photos (20-50 KB) & clean signatures (10-20 KB) free on PixelVault — 100% offline!',
     howToSteps: [
       'Pick Passport Photo (20–50 KB), Signature (10–20 KB), or PAN/Aadhaar Doc (< 200 KB).',
-      'Upload your photo or signature and optionally add a Name & Date printed strip or Clean White Paper Fixer.',
-      'Download the exact-KB JPG ready for SSC, UPSC, IBPS, or NTA portals.',
+      'Upload your photo, set Name & Date Strip or Clean White Paper Fixer, and click Generate Exam Photo.',
+      'Download the portal-compliant JPG ready for SSC, UPSC, IBPS, or NTA uploads.',
     ],
     faqs: [
       {
@@ -124,7 +152,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
       {
         question: 'How do I fix grey shadows behind a phone-captured signature?',
         answer:
-          'Select the Signature preset and adjust the Clean White Paper Fixer slider. It removes uneven paper shadows to pure #FFFFFF while keeping your ink sharp.',
+          'Select the Signature preset, adjust the Clean White Paper Fixer slider, and click Process. It lifts paper shadows to pure #FFFFFF while keeping your ink sharp.',
       },
       {
         question: 'Can I add Name and Date of Photo (DOP) directly on the passport image?',
@@ -134,36 +162,121 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     ],
   },
   {
+    id: 'doc-scanner',
+    path: '/doc-scanner',
+    title: 'Document Scanner & Clean-Up',
+    shortTitle: 'Doc Scanner',
+    description:
+      '4-corner perspective warp, Magic Color / Crisp B&W paper filters, and high-res JPG or PDF export.',
+    category: 'exam',
+    categoryLabel: 'DOCUMENT SCANNER',
+    metaLabel: '4-Corner Warp · B&W',
+    badge: 'NEW',
+    tab: 'exam',
+    filterGroups: ['popular', 'exam', 'image-qr'],
+    searchKeywords: ['scan', 'scanner', 'document', 'receipt', 'notes', 'perspective', 'warp', 'crop', 'bw', 'magic color', 'clean'],
+    seoTitle: 'Offline Document Scanner & Perspective Cropper — PixelVault',
+    seoDescription:
+      'Turn phone photos of notes, receipts, and forms into flat high-res scans with 4-corner perspective warp, Magic Color & Crisp B&W filters, and PDF/JPG export.',
+    ogTitle: 'Document Scanner & Clean-Up',
+    ogSubtitle: '4-corner perspective warp with Magic Color & Crisp B&W filters — export JPG or PDF.',
+    ogImage: '/og/og-doc-scanner.png',
+    shareMessage:
+      'Scan notes & documents with 4-corner perspective crop and B&W cleanup directly in your browser on PixelVault!',
+    howToSteps: [
+      'Upload a photo of a document, receipt, or handwritten notes.',
+      'Drag the 4 corner handles to align page edges, choose Magic Color or Crisp B&W, and pick Quality.',
+      'Click Generate Scan to warp and clean your page, then export as high-res JPG or PDF.',
+    ],
+    faqs: [
+      {
+        question: 'How does the 4-corner perspective crop work offline?',
+        answer:
+          'PixelVault computes an exact 3×3 projective homography matrix in your browser and resamples the tilted document onto a straight flat rectangle with bilinear interpolation.',
+      },
+      {
+        question: 'Which filter is best for printed forms or handwritten notes?',
+        answer:
+          'Choose Crisp B&W Document for stark black text on pure white paper, or Magic Color to brighten shadowed pages while preserving colored stamps and blue ink.',
+      },
+    ],
+  },
+  {
+    id: 'id-card-merger',
+    path: '/id-card-merger',
+    title: 'ID Card Front + Back Merger',
+    shortTitle: 'ID Card Merger',
+    description:
+      'Place Front & Back of Aadhaar, PAN, or Voter ID onto one clean A4 sheet and export PDF or JPG.',
+    category: 'exam',
+    categoryLabel: 'ID CARD UTILITY',
+    metaLabel: 'A4 Sheet · <200KB Portal',
+    badge: 'NEW',
+    tab: 'exam',
+    filterGroups: ['popular', 'exam'],
+    searchKeywords: ['aadhaar', 'aadhar', 'pan', 'voter', 'id', 'card', 'front', 'back', 'merge', 'a4', '200kb', 'kyc'],
+    seoTitle: 'Aadhaar & PAN Card Front + Back Merger on A4 (PDF/JPG) — PixelVault',
+    seoDescription:
+      'Merge Front and Back photos of Aadhaar, PAN, or Voter ID onto one standard A4 sheet (Side-by-Side or Top & Bottom) and export 300 DPI PDF or <200KB JPG locally.',
+    ogTitle: 'ID Card Front + Back Merger',
+    ogSubtitle: 'Combine Aadhaar, PAN or Voter ID front & back onto a clean A4 sheet locally.',
+    ogImage: '/og/og-id-card-merger.png',
+    shareMessage:
+      'Merge Aadhaar & PAN Front + Back onto one A4 PDF/JPG 100% privately in your browser on PixelVault!',
+    howToSteps: [
+      'Upload your Front and Back ID card photos and rotate if needed.',
+      'Choose Side-by-Side or Top & Bottom A4 layout plus Print 300 DPI, Web, or Portal <200 KB.',
+      'Click Merge ID Cards and download your combined A4 PDF or JPG.',
+    ],
+    faqs: [
+      {
+        question: 'Is it safe to merge my Aadhaar or PAN card here?',
+        answer:
+          'Yes. Nothing is ever sent to any server—both card photos are composited strictly inside your local browser memory.',
+      },
+      {
+        question: 'Can I keep the merged ID card file under 200 KB for government portals?',
+        answer:
+          'Yes. Select Portal < 200 KB in the Quality Selector and PixelVault automatically optimizes the A4 export to fit beneath 200 KB.',
+      },
+    ],
+  },
+  {
     id: 'images-to-pdf',
     path: '/images-to-pdf',
     title: 'Images to PDF',
     shortTitle: 'Images to PDF',
     description:
-      'Combine photos & certificates into one PDF with reordering and <500 KB / <1 MB size limits.',
+      'Combine photos & certificates into a crisp high-quality PDF or cap under <500 KB / <1 MB.',
     category: 'pdf',
-    metaLabel: 'Reorder · Size Cap',
+    categoryLabel: 'PDF SUITE',
+    metaLabel: 'Print / High / Size Cap',
     tab: 'pdf',
-    seoTitle: 'Images to PDF Converter with Size Limit (<500KB / <1MB) — PixelVault',
+    filterGroups: ['popular', 'exam', 'pdf'],
+    searchKeywords: ['images to pdf', 'jpg to pdf', 'png to pdf', 'photos to pdf', 'certificate', 'a4', '500kb', '1mb'],
+    seoTitle: 'Images to PDF Converter (Print Quality & Size Cap) — PixelVault',
     seoDescription:
-      'Convert JPG, PNG, and WebP certificates or notes into a single A4 PDF locally with drag reordering and automatic <500 KB or <1 MB size caps.',
+      'Convert JPG, PNG, and WebP certificates or photos into a sharp A4 PDF with Print Quality (95%), High Quality (85%), or <500 KB / <1 MB size caps locally.',
+    ogTitle: 'Images to PDF Converter',
+    ogSubtitle: 'Combine photos into Print-Quality PDFs or exact <500 KB / <1 MB portal files.',
     ogImage: '/og/og-images-to-pdf.png',
     shareMessage:
-      'Convert certificates & photos into a size-capped PDF (<500KB / <1MB) free on PixelVault — 100% offline & private!',
+      'Convert certificates & photos into a sharp or size-capped PDF free on PixelVault — 100% offline & private!',
     howToSteps: [
-      'Add two or more photos, certificates, or mark-sheets in any order.',
-      'Reorder pages with the up/down arrows and pick A4 Fit or a <500 KB / <1 MB size limit.',
-      'Generate and download your combined PDF directly from your browser.',
+      'Add two or more photos, certificates, or mark-sheets and reorder pages.',
+      'Pick Quality (High 85%, Print 95%, Balanced, or Custom Size Limit) and A4 or Fit layout.',
+      'Click Create PDF to generate and download your combined PDF locally.',
     ],
     faqs: [
       {
-        question: 'How does the <500 KB or <1 MB PDF size limit work?',
+        question: 'Why does High Quality (85% - 2400px) keep large photos sharp?',
         answer:
-          'PixelVault calculates a per-page byte budget and tunes image encoding automatically so your final multi-page PDF fits strict government and college portal upload caps.',
+          'Unlike aggressive auto-compressors, High Quality preserves up to 2400px resolution at 85% JPEG clarity so scanned certificates and text stay crisp for printing.',
       },
       {
-        question: 'Does it support mixed JPG, PNG, and WebP files?',
+        question: 'How does Custom Target Size Limit (<500 KB / <1 MB) work?',
         answer:
-          'Yes. Every image is normalized via Canvas and embedded cleanly into standard A4 or exact-image-aspect PDF pages.',
+          'When you select Custom Target Size Limit, PixelVault tunes page dimensions and encoding iteratively so your multi-page PDF fits strict portal upload caps.',
       },
     ],
   },
@@ -175,18 +288,23 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'Merge multiple PDFs together or extract specific page ranges locally with zero server upload.',
     category: 'pdf',
+    categoryLabel: 'PDF SUITE',
     metaLabel: 'Merge · Page Range',
     tab: 'pdf',
+    filterGroups: ['pdf'],
+    searchKeywords: ['merge pdf', 'split pdf', 'combine pdf', 'extract pages', 'page range'],
     seoTitle: 'Merge & Split PDF Offline in Browser — PixelVault',
     seoDescription:
       'Combine multiple PDF files in custom order or extract exact page ranges (e.g. 1-3, 5) into one PDF or split ZIP locally with zero uploads.',
+    ogTitle: 'Merge & Split PDF',
+    ogSubtitle: 'Combine multiple PDFs or extract exact page ranges without losing vector text quality.',
     ogImage: '/og/og-merge-split-pdf.png',
     shareMessage:
       'Merge PDFs or extract exact page ranges directly in your browser on PixelVault — 100% offline & private!',
     howToSteps: [
       'Switch between Merge PDFs or Split / Extract mode.',
       'Upload your PDF documents, reorder files or pick exact page numbers (e.g. 1-3, 5).',
-      'Export the merged PDF, extracted PDF, or individual pages inside a .ZIP file.',
+      'Click Merge PDFs or Extract to download your new PDF or split .ZIP archive.',
     ],
     faqs: [
       {
@@ -202,6 +320,46 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     ],
   },
   {
+    id: 'organize-pdf',
+    path: '/organize-pdf',
+    title: 'PDF Page Organizer',
+    shortTitle: 'Organize PDF',
+    description:
+      'Visual page thumbnails to reorder, rotate 90°, and delete unwanted PDF pages without quality loss.',
+    category: 'pdf',
+    categoryLabel: 'PDF SUITE',
+    metaLabel: 'Reorder · Rotate · Delete',
+    badge: 'NEW',
+    tab: 'pdf',
+    filterGroups: ['pdf'],
+    searchKeywords: ['organize pdf', 'reorder pdf', 'rotate pdf', 'delete pdf pages', 'rearrange pdf'],
+    seoTitle: 'PDF Page Organizer — Reorder, Rotate & Delete Pages — PixelVault',
+    seoDescription:
+      'Preview all PDF page thumbnails, drag or move pages to reorder, rotate pages 90°, delete unwanted pages, and save lossless PDFs 100% offline.',
+    ogTitle: 'PDF Page Organizer',
+    ogSubtitle: 'Visual thumbnails to reorder, rotate 90° & delete PDF pages without quality loss.',
+    ogImage: '/og/og-organize-pdf.png',
+    shareMessage:
+      'Reorder, rotate, and delete PDF pages visually with zero quality loss on PixelVault — 100% offline!',
+    howToSteps: [
+      'Upload any multi-page PDF to render crisp visual page thumbnails locally.',
+      'Drag pages or use move arrows, rotate individual pages 90°, or delete unwanted pages.',
+      'Click Save Organized PDF to export your updated document with original vector quality.',
+    ],
+    faqs: [
+      {
+        question: 'Does organizing pages re-compress or blur the PDF text?',
+        answer:
+          'No. Thumbnails are used only for visual preview; pdf-lib copies and rotates the original PDF page objects directly with zero quality loss.',
+      },
+      {
+        question: 'Can I restore a page if I delete it by mistake?',
+        answer:
+          'Yes. Use the Reset Original Order button anytime before saving to restore all original pages and rotations.',
+      },
+    ],
+  },
+  {
     id: 'pdf-compressor',
     path: '/pdf-compressor',
     title: 'PDF Compressor',
@@ -209,18 +367,23 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'Shrink oversized PDFs with Low, Medium, High presets or an exact target KB/MB size in your browser.',
     category: 'pdf',
+    categoryLabel: 'PDF SUITE',
     metaLabel: 'Presets · Target KB/MB',
     tab: 'pdf',
+    filterGroups: ['popular', 'pdf'],
+    searchKeywords: ['compress pdf', 'reduce pdf size', 'pdf kb', 'pdf mb', 'shrink pdf'],
     seoTitle: 'Offline PDF Compressor (Presets & Target KB/MB) — PixelVault',
     seoDescription:
       'Compress large PDF files locally in your browser with Low, Medium, and High presets or an exact target KB/MB size limit with zero server uploads.',
+    ogTitle: 'Offline PDF Compressor',
+    ogSubtitle: 'Shrink oversized PDFs with Low/Medium/High presets or exact KB/MB size caps.',
     ogImage: '/og/og-pdf-compressor.png',
     shareMessage:
       'Shrink oversized PDFs to exact KB or MB sizes free on PixelVault — 100% offline & zero server uploads!',
     howToSteps: [
-      'Upload an oversized PDF or click Try Sample File to test immediately.',
+      'Upload an oversized PDF or click Try Sample File to preview page count and size.',
       'Pick Low, Medium, or High compression—or switch to Target Size and set a KB/MB cap.',
-      'Track real-time per-page compression progress and download your smaller PDF.',
+      'Click Compress PDF and track real-time per-page progress before downloading.',
     ],
     faqs: [
       {
@@ -233,11 +396,6 @@ export const TOOLS_CATALOG: ToolMeta[] = [
         answer:
           'Yes. Choose the Target Size tab, enter your required KB or MB limit (such as 200 KB, 500 KB, or 1 MB), and PixelVault budgets each page to fit underneath it.',
       },
-      {
-        question: 'Will compressing a 20-page PDF crash my phone browser?',
-        answer:
-          'Pages are rendered and cleaned up one at a time, releasing canvas memory after every single page so budget Android devices stay smooth.',
-      },
     ],
   },
   {
@@ -248,17 +406,22 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'Convert every page of a PDF into sharp JPG or PNG images with 1-click Download All (.ZIP).',
     category: 'pdf',
+    categoryLabel: 'PDF SUITE',
     metaLabel: 'JPG / PNG · Bulk ZIP',
     tab: 'pdf',
+    filterGroups: ['pdf'],
+    searchKeywords: ['pdf to jpg', 'pdf to png', 'pdf to images', 'extract images', 'zip'],
     seoTitle: 'PDF to JPG & PNG Image Converter (With ZIP) — PixelVault',
     seoDescription:
       'Render every PDF page into sharp JPG or PNG images offline in your browser. Download individual pages or all pages together in one .ZIP file.',
+    ogTitle: 'PDF to JPG & PNG Converter',
+    ogSubtitle: 'Render every PDF page at 1×, 2×, or 3× sharpness with one-click .ZIP export.',
     ogImage: '/og/og-pdf-to-images.png',
     shareMessage:
       'Turn every PDF page into crisp JPG or PNG images (plus bulk ZIP) free on PixelVault — 100% offline!',
     howToSteps: [
       'Select any PDF document or tap Try Sample File.',
-      'Choose JPG or PNG output and pick 1x, 2x, or 3x render sharpness.',
+      'Choose JPG or PNG output, pick 1×, 2×, or 3× sharpness, and click Convert PDF to Images.',
       'Preview all rendered pages and download single images or click Download All (.ZIP).',
     ],
     faqs: [
@@ -270,7 +433,47 @@ export const TOOLS_CATALOG: ToolMeta[] = [
       {
         question: 'How high-resolution are the exported PDF page images?',
         answer:
-          'You can choose 1x (72 DPI) for fast sharing, 2x (144 DPI) for sharp everyday use, or 3x (216 DPI) for high-detail prints.',
+          'You can choose 1× (72 DPI) for fast sharing, 2× (144 DPI) for sharp everyday use, or 3× (216 DPI) for high-detail prints.',
+      },
+    ],
+  },
+  {
+    id: 'qr-studio',
+    path: '/qr-studio',
+    title: 'QR Code Studio',
+    shortTitle: 'QR Studio',
+    description:
+      'Generate 1024px PNG & vector SVG QR codes for URLs, UPI, Wi-Fi & WhatsApp, plus scan QR images.',
+    category: 'social',
+    categoryLabel: 'QR CODE STUDIO',
+    metaLabel: '1024px PNG · SVG · Scan',
+    badge: 'NEW',
+    tab: 'all',
+    filterGroups: ['image-qr'],
+    searchKeywords: ['qr', 'qr code', 'upi', 'wifi', 'whatsapp', 'svg', 'png', 'scan qr', 'generator'],
+    seoTitle: 'Custom QR Code Generator (UPI, Wi-Fi, SVG) & Scanner — PixelVault',
+    seoDescription:
+      'Create high-res 1024×1024 PNG and vector SVG QR codes for URLs, UPI payments, Wi-Fi, and WhatsApp with custom colors & logos, plus scan QR images offline.',
+    ogTitle: 'QR Code Studio',
+    ogSubtitle: 'Generate 1024px PNG & vector SVG codes for URLs, UPI, Wi-Fi & WhatsApp + local scanner.',
+    ogImage: '/og/og-qr-studio.png',
+    shareMessage:
+      'Generate custom UPI, Wi-Fi & URL QR codes (1024px PNG + SVG) or scan QR images offline on PixelVault!',
+    howToSteps: [
+      'Pick URL, UPI Payment, Wi-Fi, or WhatsApp and enter your details.',
+      'Customize foreground/background colors or add an optional center logo, then click Generate QR Code.',
+      'Download a crisp 1024×1024 PNG or vector SVG—or switch to Scan QR Image to decode local photos.',
+    ],
+    faqs: [
+      {
+        question: 'Do UPI Payment QR codes work with GPay, PhonePe, and Paytm?',
+        answer:
+          'Yes. PixelVault generates standard NPCI upi://pay links with Payee VPA, Name, optional fixed Amount, and Note that work across all major UPI apps.',
+      },
+      {
+        question: 'Can I add my business or brand logo in the center without breaking scanning?',
+        answer:
+          'Yes. Adding a center logo automatically enables High (H - 30%) error correction and pads the logo cleanly so phones scan reliably.',
       },
     ],
   },
@@ -282,18 +485,23 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'Convert JPG, PNG & WebP or frame for 4:5, 9:16, 16:9, 1:1 with No-Crop blurred backdrop.',
     category: 'social',
+    categoryLabel: 'CREATOR TOOLS',
     metaLabel: '4:5 · 9:16 · WebP',
     tab: 'all',
+    filterGroups: ['image-qr'],
+    searchKeywords: ['crop', 'instagram', '4:5', '9:16', '16:9', '1:1', 'reel', 'story', 'blur', 'webp', 'convert'],
     seoTitle: 'Social Media Cropper (4:5, 9:16) & Format Converter — PixelVault',
     seoDescription:
       'Frame photos for Instagram 4:5, Stories/Reels 9:16, YouTube 16:9, and 1:1 with No-Crop blurred backdrop or convert between JPG, PNG, and WebP.',
+    ogTitle: 'Social Cropper & Converter',
+    ogSubtitle: 'Frame 4:5, 9:16 & 16:9 with No-Crop blurred backdrops or convert JPG, PNG & WebP.',
     ogImage: '/og/og-social-cropper.png',
     shareMessage:
       'Frame photos for Instagram 4:5 & Reels 9:16 with No-Crop blur or convert to WebP free on PixelVault — 100% offline!',
     howToSteps: [
       'Upload a photo and pick a social aspect ratio (4:5, 9:16, 16:9, 1:1, or Original).',
-      'Toggle No-Crop Blurred Backdrop to fit the entire image without cutting off edges.',
-      'Choose JPG, PNG, or WebP output and download your framed image.',
+      'Toggle No-Crop Blurred Backdrop or adjust pan sliders and output format (JPG, PNG, WebP).',
+      'Click Apply Crop & Convert to render at full resolution and download.',
     ],
     faqs: [
       {
@@ -304,7 +512,7 @@ export const TOOLS_CATALOG: ToolMeta[] = [
       {
         question: 'Can I use this to convert PNG or WebP images to JPG offline?',
         answer:
-          'Yes. Select Original Ratio, choose your desired output format (JPG, PNG, or WebP), and download instantly.',
+          'Yes. Select Original Ratio, choose your desired output format (JPG, PNG, or WebP), click Apply, and download instantly.',
       },
     ],
   },
@@ -316,18 +524,23 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     description:
       'Stamp custom text watermarks across multiple photos and strip hidden EXIF/GPS camera metadata.',
     category: 'image',
+    categoryLabel: 'PRIVACY & WATERMARK',
     metaLabel: 'Watermark · Strip EXIF',
     tab: 'all',
+    filterGroups: ['image-qr'],
+    searchKeywords: ['watermark', 'exif', 'gps', 'metadata', 'privacy', 'kyc', 'confidential', 'strip'],
     seoTitle: 'Bulk Photo Watermark & EXIF GPS Privacy Cleaner — PixelVault',
     seoDescription:
       'Add customizable text watermarks to single or multiple photos and strip hidden EXIF, GPS location, and camera metadata offline via Canvas re-encoding.',
+    ogTitle: 'Watermark & EXIF Cleaner',
+    ogSubtitle: 'Stamp bulk KYC/copyright watermarks and strip hidden GPS & camera EXIF metadata.',
     ogImage: '/og/og-watermark-privacy.png',
     shareMessage:
       'Strip hidden GPS/EXIF metadata & watermark KYC photos free on PixelVault — 100% offline & private!',
     howToSteps: [
-      'Upload one or more photos (or KYC documents) and check detected EXIF/GPS metadata.',
-      'Toggle Strip EXIF & GPS Metadata and/or customize your text watermark (opacity, size, color, position).',
-      'Download cleaned photos individually or together as a .ZIP archive.',
+      'Upload one or more photos (or KYC documents) to inspect queued files.',
+      'Toggle Strip EXIF & GPS Metadata and/or customize your text watermark.',
+      'Click Apply Privacy & Watermark and download cleaned photos individually or as a .ZIP.',
     ],
     faqs: [
       {
@@ -339,11 +552,6 @@ export const TOOLS_CATALOG: ToolMeta[] = [
         question: 'Can I watermark Aadhaar, PAN, or KYC copies safely?',
         answer:
           'Yes. Because nothing is ever uploaded to any server, you can safely stamp tiled or corner text like "FOR KYC VERIFICATION ONLY" across sensitive documents offline.',
-      },
-      {
-        question: 'Can I process multiple photos in one batch?',
-        answer:
-          'Yes. Upload multiple photos, adjust your watermark style once, and download all cleaned/watermarked images in a single .ZIP file.',
       },
     ],
   },

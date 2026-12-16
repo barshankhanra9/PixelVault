@@ -58,6 +58,7 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
   const [mode, setMode] = useState<CompressionMode>('preset');
   const [preset, setPreset] = useState<PresetLevel>('medium');
   const [targetValue, setTargetValue] = useState<number>(500);
+  const [targetInputText, setTargetInputText] = useState<string>('500');
   const [targetUnit, setTargetUnit] = useState<TargetUnit>('KB');
 
   const [isWorking, setIsWorking] = useState(false);
@@ -367,12 +368,28 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
               </label>
               <input
                 id="pdf-target-size"
-                type="number"
-                min={targetUnit === 'MB' ? 0.2 : 30}
-                max={targetUnit === 'MB' ? 50 : 50000}
-                step={targetUnit === 'MB' ? 0.5 : 50}
-                value={targetValue}
-                onChange={(e) => setTargetValue(Math.max(1, Number(e.target.value) || 100))}
+                type="text"
+                inputMode="decimal"
+                value={targetInputText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setTargetInputText(raw);
+                  const parsed = parseFloat(raw);
+                  if (!Number.isNaN(parsed) && parsed > 0) {
+                    setTargetValue(parsed);
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = parseFloat(targetInputText);
+                  const safe =
+                    !Number.isNaN(parsed) && parsed > 0
+                      ? parsed
+                      : targetUnit === 'MB'
+                      ? 1
+                      : 500;
+                  setTargetValue(safe);
+                  setTargetInputText(String(safe));
+                }}
                 className="w-24 min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
               />
               <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
@@ -382,7 +399,9 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
                     type="button"
                     onClick={() => {
                       setTargetUnit(u);
-                      setTargetValue(u === 'MB' ? 1 : 500);
+                      const nextVal = u === 'MB' ? 1 : 500;
+                      setTargetValue(nextVal);
+                      setTargetInputText(String(nextVal));
                     }}
                     className={`min-h-[36px] px-3 rounded-lg font-mono text-xs font-semibold transition-colors ${
                       targetUnit === u
@@ -409,6 +428,7 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
                       onClick={() => {
                         setTargetUnit(p.unit);
                         setTargetValue(p.val);
+                        setTargetInputText(String(p.val));
                       }}
                       className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-95 ${
                         active

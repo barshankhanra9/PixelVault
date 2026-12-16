@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Download,
   ImagePlus,
+  Play,
   ShieldCheck,
   Stamp,
   Trash2,
@@ -36,6 +37,13 @@ type WatermarkPosition =
 
 type WatermarkColorId = 'white' | 'dark' | 'emerald' | 'rose' | 'amber';
 type OutputFormat = 'auto' | 'image/jpeg' | 'image/png' | 'image/webp';
+
+interface QueuedPhoto {
+  id: string;
+  file: File;
+  previewUrl: string;
+  metaSummary: string;
+}
 
 interface ProcessedItem {
   id: string;
@@ -154,7 +162,7 @@ function drawWatermarkOnCanvas(
 }
 
 const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) => {
-  const [sourceFiles, setSourceFiles] = useState<File[]>([]);
+  const [queuedPhotos, setQueuedPhotos] = useState<QueuedPhoto[]>([]);
   const [results, setResults] = useState<ProcessedItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -180,22 +188,26 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const trackedUrlsRef = useRef<string[]>([]);
+  const queuedUrlsRef = useRef<Set<string>>(new Set());
+  const resultUrlsRef = useRef<string[]>([]);
   const runIdRef = useRef(0);
 
-  const revokeTrackedUrls = useCallback(() => {
-    for (const url of trackedUrlsRef.current) {
+  const revokeResultUrls = useCallback(() => {
+    for (const url of resultUrlsRef.current) {
       URL.revokeObjectURL(url);
     }
-    trackedUrlsRef.current = [];
+    resultUrlsRef.current = [];
   }, []);
 
   useEffect(() => {
+    const qUrls = queuedUrlsRef.current;
     return () => {
       runIdRef.current++;
-      revokeTrackedUrls();
+      qUrls.forEach((u) => URL.revokeObjectURL(u));
+      qUrls.clear();
+      revokeResultUrls();
     };
-  }, [revokeTrackedUrls]);
+  }, [revokeResultUrls]);
 
   const resolveOutputMime = (file: File, fmt: OutputFormat): 'image/jpeg' | 'image/png' | 'image/webp' => {
     if (fmt !== 'auto') return fmt;
@@ -204,179 +216,126 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
     return 'image/jpeg';
   };
 
-  const processBatch = useCallback(
-    async (
-      files: File[],
-      opts: {
-        stripExif: boolean;
-        enableWatermark: boolean;
-        watermarkText: string;
-        opacityPct: number;
-        sizeScale: number;
-        position: WatermarkPosition;
-        colorId: WatermarkColorId;
-        outputFormat: OutputFormat;
-        quality: number;
-      }
-    ) => {
-      if (files.length === 0) {
-        revokeTrackedUrls();
-        setResults([]);
-        setSelectedId(null);
-        setDurationMs(null);
-        return;
-      }
+  const handleStartProcessing = async () => {
+    if (queuedPhotos.length === 0) return;
 
-      if (!opts.stripExif && !opts.enableWatermark) {
-        setErrorMsg('Enable EXIF Privacy Cleaner, Text Watermark, or both to process photos.');
-        return;
-      }
+    if (!stripExif && !enableWatermark) {
+      setErrorMsg('Enable EXIF Privacy Cleaner, Text Watermark, or both to process photos.');
+      return;
+    }
 
-      const currentRun = ++runIdRef.current;
-      const startTime = performance.now();
-      setIsProcessing(true);
-      setErrorMsg(null);
-      setDurationMs(null);
-      setProgressState({ percent: 0, stage: 'Scanning metadata…' });
-      await yieldFrame(16);
+    const currentRun = ++runIdRef.current;
+    const startTime = performance.now();
+    setIsProcessing(true);
+    setErrorMsg(null);
+    setDurationMs(null);
+    setProgressState({ percent: 0, stage: 'Scanning metadata…' });
+    await yieldFrame(16);
 
-      const newUrls: string[] = [];
-      const nextItems: ProcessedItem[] = [];
+    const newUrls: string[] = [];
+    const nextItems: ProcessedItem[] = [];
 
-      try {
-        for (let i = 0; i < files.length; i++) {
-          if (runIdRef.current !== currentRun) {
-            newUrls.forEach((u) => URL.revokeObjectURL(u));
-            return;
-          }
-
-          const file = files[i];
-          const basePct = Math.round((i / files.length) * 92);
-          setProgressState({
-            percent: Math.max(4, basePct),
-            stage: `Processing ${i + 1} of ${files.length}…`,
-            detail: file.name,
-          });
-          await yieldFrame(14);
-
-          const beforeMeta = await scanImageMetadata(file);
-          const decoded = await decodeImageFast(file);
-          const outMime = resolveOutputMime(file, opts.outputFormat);
-          const fillBg = outMime === 'image/jpeg' ? '#FFFFFF' : undefined;
-
-          let canvas: HTMLCanvasElement;
-          try {
-            // Re-drawing through HTML5 Canvas strips all EXIF, GPS, XMP, and camera tags
-            canvas = drawScaledCanvas(
-              decoded.source,
-              decoded.width,
-              decoded.height,
-              decoded.width,
-              decoded.height,
-              fillBg
-            );
-          } finally {
-            decoded.release();
-          }
-
-          if (opts.enableWatermark && opts.watermarkText.trim().length > 0) {
-            drawWatermarkOnCanvas(canvas, opts.watermarkText, {
-              opacityPct: opts.opacityPct,
-              sizeScale: opts.sizeScale,
-              position: opts.position,
-              colorId: opts.colorId,
-            });
-          }
-
-          const q = Math.max(0.2, Math.min(1, opts.quality / 100));
-          const outputBlob = await canvasToBlob(
-            canvas,
-            outMime,
-            outMime === 'image/png' ? undefined : q
-          );
-          const outW = canvas.width;
-          const outH = canvas.height;
-
-          canvas.width = 0;
-          canvas.height = 0;
-
-          const afterMeta = await scanImageMetadata(outputBlob);
-          const previewUrl = URL.createObjectURL(outputBlob);
-          newUrls.push(previewUrl);
-
-          nextItems.push({
-            id: `${file.name}-${file.size}-${i}`,
-            file,
-            beforeMeta,
-            afterMeta,
-            outputBlob,
-            outputMime: outMime,
-            previewUrl,
-            width: outW,
-            height: outH,
-          });
-        }
-
+    try {
+      for (let i = 0; i < queuedPhotos.length; i++) {
         if (runIdRef.current !== currentRun) {
           newUrls.forEach((u) => URL.revokeObjectURL(u));
           return;
         }
 
-        setProgressState({ percent: 100, stage: 'Complete!' });
-        await yieldFrame(16);
+        const file = queuedPhotos[i].file;
+        const basePct = Math.round((i / queuedPhotos.length) * 92);
+        setProgressState({
+          percent: Math.max(4, basePct),
+          stage: `Processing ${i + 1} of ${queuedPhotos.length}…`,
+          detail: file.name,
+        });
+        await yieldFrame(14);
 
-        revokeTrackedUrls();
-        trackedUrlsRef.current = newUrls;
-        setResults(nextItems);
-        setSelectedId((prev) =>
-          prev && nextItems.some((item) => item.id === prev) ? prev : nextItems[0]?.id ?? null
+        const beforeMeta = await scanImageMetadata(file);
+        const decoded = await decodeImageFast(file);
+        const outMime = resolveOutputMime(file, outputFormat);
+        const fillBg = outMime === 'image/jpeg' ? '#FFFFFF' : undefined;
+
+        let canvas: HTMLCanvasElement;
+        try {
+          canvas = drawScaledCanvas(
+            decoded.source,
+            decoded.width,
+            decoded.height,
+            decoded.width,
+            decoded.height,
+            fillBg
+          );
+        } finally {
+          decoded.release();
+        }
+
+        if (enableWatermark && watermarkText.trim().length > 0) {
+          drawWatermarkOnCanvas(canvas, watermarkText, {
+            opacityPct,
+            sizeScale,
+            position,
+            colorId,
+          });
+        }
+
+        const q = Math.max(0.2, Math.min(1, quality / 100));
+        const outputBlob = await canvasToBlob(
+          canvas,
+          outMime,
+          outMime === 'image/png' ? undefined : q
         );
-        setDurationMs(Math.round(performance.now() - startTime));
-      } catch (err) {
-        newUrls.forEach((u) => URL.revokeObjectURL(u));
-        if (runIdRef.current === currentRun) {
-          setErrorMsg(err instanceof Error ? err.message : 'Failed to process images.');
-        }
-      } finally {
-        if (runIdRef.current === currentRun) {
-          setIsProcessing(false);
-        }
+        const outW = canvas.width;
+        const outH = canvas.height;
+
+        canvas.width = 0;
+        canvas.height = 0;
+
+        const afterMeta = await scanImageMetadata(outputBlob);
+        const previewUrl = URL.createObjectURL(outputBlob);
+        newUrls.push(previewUrl);
+
+        nextItems.push({
+          id: queuedPhotos[i].id,
+          file,
+          beforeMeta,
+          afterMeta,
+          outputBlob,
+          outputMime: outMime,
+          previewUrl,
+          width: outW,
+          height: outH,
+        });
       }
-    },
-    [revokeTrackedUrls]
-  );
 
-  useEffect(() => {
-    if (sourceFiles.length === 0) return;
-    const timer = setTimeout(() => {
-      processBatch(sourceFiles, {
-        stripExif,
-        enableWatermark,
-        watermarkText,
-        opacityPct,
-        sizeScale,
-        position,
-        colorId,
-        outputFormat,
-        quality,
-      });
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [
-    sourceFiles,
-    stripExif,
-    enableWatermark,
-    watermarkText,
-    opacityPct,
-    sizeScale,
-    position,
-    colorId,
-    outputFormat,
-    quality,
-    processBatch,
-  ]);
+      if (runIdRef.current !== currentRun) {
+        newUrls.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
 
-  const handleFilesSelected = (incoming: FileList | File[]) => {
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
+      revokeResultUrls();
+      resultUrlsRef.current = newUrls;
+      setResults(nextItems);
+      setSelectedId((prev) =>
+        prev && nextItems.some((item) => item.id === prev) ? prev : nextItems[0]?.id ?? null
+      );
+      setDurationMs(Math.round(performance.now() - startTime));
+    } catch (err) {
+      newUrls.forEach((u) => URL.revokeObjectURL(u));
+      if (runIdRef.current === currentRun) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to process images.');
+      }
+    } finally {
+      if (runIdRef.current === currentRun) {
+        setIsProcessing(false);
+      }
+    }
+  };
+
+  const handleFilesSelected = async (incoming: FileList | File[]) => {
     const valid = Array.from(incoming).filter(
       (f) =>
         ['image/jpeg', 'image/png', 'image/webp'].includes(f.type) ||
@@ -387,7 +346,25 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
       return;
     }
     setErrorMsg(null);
-    setSourceFiles((prev) => [...prev, ...valid]);
+    setDurationMs(null);
+    revokeResultUrls();
+    setResults([]);
+    setSelectedId(null);
+
+    const added: QueuedPhoto[] = [];
+    for (let i = 0; i < valid.length; i++) {
+      const f = valid[i];
+      const scan = await scanImageMetadata(f);
+      const url = URL.createObjectURL(f);
+      queuedUrlsRef.current.add(url);
+      added.push({
+        id: `${f.name}-${f.size}-${Date.now()}-${i}`,
+        file: f,
+        previewUrl: url,
+        metaSummary: scan.summary,
+      });
+    }
+    setQueuedPhotos((prev) => [...prev, ...added]);
   };
 
   const handleTrySample = async () => {
@@ -395,7 +372,26 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
     setErrorMsg(null);
     try {
       const sample = await createSamplePhotoWithExifFile();
-      setSourceFiles([sample]);
+      queuedPhotos.forEach((q) => {
+        URL.revokeObjectURL(q.previewUrl);
+        queuedUrlsRef.current.delete(q.previewUrl);
+      });
+      revokeResultUrls();
+      setResults([]);
+      setSelectedId(null);
+      setDurationMs(null);
+
+      const scan = await scanImageMetadata(sample);
+      const url = URL.createObjectURL(sample);
+      queuedUrlsRef.current.add(url);
+      setQueuedPhotos([
+        {
+          id: `${sample.name}-${Date.now()}`,
+          file: sample,
+          previewUrl: url,
+          metaSummary: scan.summary,
+        },
+      ]);
     } catch {
       setErrorMsg('Could not generate sample photo.');
     } finally {
@@ -432,13 +428,29 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
 
   const handleClearAll = () => {
     runIdRef.current++;
-    revokeTrackedUrls();
-    setSourceFiles([]);
+    queuedPhotos.forEach((q) => {
+      URL.revokeObjectURL(q.previewUrl);
+      queuedUrlsRef.current.delete(q.previewUrl);
+    });
+    revokeResultUrls();
+    setQueuedPhotos([]);
     setResults([]);
     setSelectedId(null);
     setDurationMs(null);
     setErrorMsg(null);
     setProgressState({ percent: 0, stage: 'Idle' });
+  };
+
+  const handleRemoveQueued = (id: string) => {
+    setQueuedPhotos((prev) => {
+      const target = prev.find((q) => q.id === id);
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+        queuedUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((q) => q.id !== id);
+    });
+    setResults((prev) => prev.filter((r) => r.id !== id));
   };
 
   const selectedItem = results.find((r) => r.id === selectedId) ?? results[0] ?? null;
@@ -694,7 +706,7 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
               Select one or multiple photos to watermark &amp; strip EXIF
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Great for KYC documents, Aadhaar/PAN copies, or sharing private photos online.
+              Customize watermark &amp; privacy toggles above, then tap Apply Privacy &amp; Watermark.
             </p>
           </div>
           <button
@@ -703,7 +715,7 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
           >
             <ImagePlus className="w-4 h-4" />
-            <span>Select Photos</span>
+            <span>{queuedPhotos.length > 0 ? 'Add More Photos' : 'Select Photos'}</span>
           </button>
         </div>
       </div>
@@ -714,6 +726,78 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
           className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
         >
           {errorMsg}
+        </div>
+      )}
+
+      {/* Queued Files & Explicit Start Button */}
+      {queuedPhotos.length > 0 && !isProcessing && (
+        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                Queued Photos ({queuedPhotos.length})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Inspect detected metadata below and click Start to clean &amp; watermark.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-all active:scale-95"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear Queue</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+            {queuedPhotos.map((q) => (
+              <div
+                key={q.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={q.previewUrl}
+                    alt={q.file.name}
+                    className="w-11 h-11 rounded-lg object-cover bg-slate-200 dark:bg-slate-800 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {q.file.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {formatBytes(q.file.size)} · {q.metaSummary}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveQueued(q.id)}
+                  aria-label={`Remove ${q.file.name}`}
+                  className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleStartProcessing}
+            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>
+              {results.length > 0
+                ? `Re-Process ${queuedPhotos.length} ${queuedPhotos.length === 1 ? 'Photo' : 'Photos'}`
+                : `Apply Privacy & Watermark (${queuedPhotos.length} ${
+                    queuedPhotos.length === 1 ? 'Photo' : 'Photos'
+                  })`}
+            </span>
+          </button>
         </div>
       )}
 
@@ -750,14 +834,6 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleClearAll}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-all active:scale-95"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Clear</span>
-              </button>
               {results.length === 1 ? (
                 <button
                   type="button"
@@ -828,7 +904,7 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
           {/* Batch Queue List */}
           {results.length > 1 && (
             <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-              {results.map((item, idx) => {
+              {results.map((item) => {
                 const active = selectedItem?.id === item.id;
                 return (
                   <div
@@ -865,14 +941,6 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
                         className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95"
                       >
                         <Download className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSourceFiles((prev) => prev.filter((_, i) => i !== idx))}
-                        aria-label={`Remove ${item.file.name}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95"
-                      >
-                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
