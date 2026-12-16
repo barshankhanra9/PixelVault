@@ -26,7 +26,7 @@ interface Point2D {
 }
 
 type FilterMode = 'original' | 'magic-color' | 'crisp-bw' | 'grayscale';
-type ScanQuality = 'high' | 'print' | 'compact';
+type ScanQuality = 'original' | 'high' | 'print' | 'compact';
 type ExportFormat = 'jpg' | 'pdf';
 
 interface DocScannerToolProps {
@@ -258,8 +258,8 @@ async function createSampleTiltedReceiptFile(): Promise<File> {
 
 const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
   const [sourceFile, setSourceFile] = useState<File | null>(null);
-  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
   const [sourceDims, setSourceDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [previewVersion, setPreviewVersion] = useState(0);
   const [corners, setCorners] = useState<[Point2D, Point2D, Point2D, Point2D]>(DEFAULT_CORNERS);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
 
@@ -281,15 +281,130 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const sourceUrlRef = useRef<string | null>(null);
+  const cropCanvasRef = useRef<HTMLCanvasElement>(null);
+  const previewBaseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loupeCanvasRef = useRef<HTMLCanvasElement>(null);
   const resultUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
-      if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
       if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
+      if (previewBaseCanvasRef.current) {
+        previewBaseCanvasRef.current.width = 0;
+        previewBaseCanvasRef.current.height = 0;
+      }
     };
   }, []);
+
+  // Render live enhancement filter right onto the crop stage canvas
+  useEffect(() => {
+    const base = previewBaseCanvasRef.current;
+    const dst = cropCanvasRef.current;
+    if (!base || !dst || base.width === 0 || base.height === 0) return;
+    dst.width = base.width;
+    dst.height = base.height;
+    const ctx = dst.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(base, 0, 0);
+    if (filterMode !== 'original') {
+      applyDocumentFilter(dst, filterMode);
+    }
+  }, [previewVersion, filterMode]);
+
+  // Render crisp 2.5x circular magnifier loupe while dragging a corner
+  useEffect(() => {
+    if (draggingIdx === null) return;
+    const loupe = loupeCanvasRef.current;
+    const srcCanvas = cropCanvasRef.current;
+    const stage = stageRef.current;
+    if (!loupe || !srcCanvas || !stage || srcCanvas.width === 0 || srcCanvas.height === 0) return;
+
+    const lctx = loupe.getContext('2d');
+    if (!lctx) return;
+
+    const LOUPE_PX = 220;
+    const ZOOM = 2.5;
+    const rect = stage.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width);
+    const cssH = Math.max(1, rect.height);
+    const loupeCssSize = 110;
+
+    const pt = corners[draggingIdx];
+    const cx = pt.x * srcCanvas.width;
+    const cy = pt.y * srcCanvas.height;
+
+    const srcSpanW = (loupeCssSize / ZOOM) * (srcCanvas.width / cssW);
+    const srcSpanH = (loupeCssSize / ZOOM) * (srcCanvas.height / cssH);
+
+    lctx.clearRect(0, 0, LOUPE_PX, LOUPE_PX);
+    lctx.fillStyle = '#0F172A';
+    lctx.fillRect(0, 0, LOUPE_PX, LOUPE_PX);
+
+    // Draw zoomed slice safely even near image borders
+    const sx = cx - srcSpanW / 2;
+    const sy = cy - srcSpanH / 2;
+    const clampLeft = Math.max(0, sx);
+    const clampTop = Math.max(0, sy);
+    const clampRight = Math.min(srcCanvas.width, sx + srcSpanW);
+    const clampBottom = Math.min(srcCanvas.height, sy + srcSpanH);
+
+    if (clampRight > clampLeft && clampBottom > clampTop) {
+      const dx = ((clampLeft - sx) / srcSpanW) * LOUPE_PX;
+      const dy = ((clampTop - sy) / srcSpanH) * LOUPE_PX;
+      const dw = ((clampRight - clampLeft) / srcSpanW) * LOUPE_PX;
+      const dh = ((clampBottom - clampTop) / srcSpanH) * LOUPE_PX;
+      lctx.imageSmoothingEnabled = true;
+      lctx.imageSmoothingQuality = 'high';
+      lctx.drawImage(
+        srcCanvas,
+        clampLeft,
+        clampTop,
+        clampRight - clampLeft,
+        clampBottom - clampTop,
+        dx,
+        dy,
+        dw,
+        dh
+      );
+    }
+
+    // Draw connecting crop quad edges radiating from active corner
+    const prevPt = corners[(draggingIdx + 3) % 4];
+    const nextPt = corners[(draggingIdx + 1) % 4];
+    const half = LOUPE_PX / 2;
+    const scaleX = LOUPE_PX / srcSpanW;
+    const scaleY = LOUPE_PX / srcSpanH;
+
+    lctx.save();
+    lctx.strokeStyle = 'rgba(245, 158, 11, 0.9)';
+    lctx.lineWidth = 2.5;
+    lctx.beginPath();
+    lctx.moveTo(half + (prevPt.x * srcCanvas.width - cx) * scaleX, half + (prevPt.y * srcCanvas.height - cy) * scaleY);
+    lctx.lineTo(half, half);
+    lctx.lineTo(half + (nextPt.x * srcCanvas.width - cx) * scaleX, half + (nextPt.y * srcCanvas.height - cy) * scaleY);
+    lctx.stroke();
+
+    // Precision crosshair reticle
+    lctx.strokeStyle = '#FFFFFF';
+    lctx.lineWidth = 2;
+    lctx.beginPath();
+    lctx.moveTo(half - 18, half);
+    lctx.lineTo(half - 6, half);
+    lctx.moveTo(half + 6, half);
+    lctx.lineTo(half + 18, half);
+    lctx.moveTo(half, half - 18);
+    lctx.lineTo(half, half - 6);
+    lctx.moveTo(half, half + 6);
+    lctx.lineTo(half, half + 18);
+    lctx.stroke();
+
+    lctx.strokeStyle = '#F59E0B';
+    lctx.lineWidth = 2;
+    lctx.beginPath();
+    lctx.arc(half, half, 5, 0, Math.PI * 2);
+    lctx.stroke();
+    lctx.restore();
+  }, [draggingIdx, corners, filterMode, previewVersion]);
 
   const handleLoadFile = async (file: File) => {
     if (
@@ -309,17 +424,33 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
     }
     setResultPreviewUrl(null);
 
-    if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
-    const url = URL.createObjectURL(file);
-    sourceUrlRef.current = url;
-    setSourcePreviewUrl(url);
     setSourceFile(file);
     setCorners(DEFAULT_CORNERS);
 
     try {
       const dec = await decodeImageFast(file);
       setSourceDims({ w: dec.width, h: dec.height });
+
+      const maxPreviewDim = 1100;
+      const longest = Math.max(dec.width, dec.height);
+      const pScale = longest > maxPreviewDim ? maxPreviewDim / longest : 1;
+      const pw = Math.max(1, Math.round(dec.width * pScale));
+      const ph = Math.max(1, Math.round(dec.height * pScale));
+
+      if (!previewBaseCanvasRef.current) {
+        previewBaseCanvasRef.current = document.createElement('canvas');
+      }
+      const base = previewBaseCanvasRef.current;
+      base.width = pw;
+      base.height = ph;
+      const bctx = base.getContext('2d');
+      if (bctx) {
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.drawImage(dec.source, 0, 0, dec.width, dec.height, 0, 0, pw, ph);
+      }
       dec.release();
+      setPreviewVersion((v) => v + 1);
     } catch {
       setErrorMsg('Could not decode this image.');
     }
@@ -401,9 +532,21 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
       const rawOutH = Math.max(64, Math.round((leftH + rightH) / 2));
 
       const maxDim =
-        scanQuality === 'high' ? 2800 : scanQuality === 'print' ? 2200 : 1500;
+        scanQuality === 'original'
+          ? Infinity
+          : scanQuality === 'high'
+          ? 2800
+          : scanQuality === 'print'
+          ? 2200
+          : 1500;
       const jpegQ =
-        scanQuality === 'high' ? 0.94 : scanQuality === 'print' ? 0.88 : 0.74;
+        scanQuality === 'original'
+          ? 1.0
+          : scanQuality === 'high'
+          ? 0.94
+          : scanQuality === 'print'
+          ? 0.88
+          : 0.74;
 
       const longest = Math.max(rawOutW, rawOutH);
       const scale = longest > maxDim ? maxDim / longest : 1;
@@ -634,56 +777,79 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-slate-950 p-2 flex items-center justify-center overflow-hidden">
-                {sourcePreviewUrl && (
-                  <div
-                    ref={stageRef}
-                    onPointerMove={(e) => updateCornerFromPointer(e.clientX, e.clientY)}
-                    onPointerUp={() => setDraggingIdx(null)}
-                    onPointerCancel={() => setDraggingIdx(null)}
-                    onPointerLeave={() => setDraggingIdx(null)}
-                    className="relative inline-block select-none touch-none max-w-full"
+              <div className="rounded-xl bg-slate-950 p-2 flex items-center justify-center overflow-visible">
+                <div
+                  ref={stageRef}
+                  onPointerMove={(e) => updateCornerFromPointer(e.clientX, e.clientY)}
+                  onPointerUp={() => setDraggingIdx(null)}
+                  onPointerCancel={() => setDraggingIdx(null)}
+                  onPointerLeave={() => setDraggingIdx(null)}
+                  className="relative inline-block select-none touch-none max-w-full"
+                >
+                  <canvas
+                    ref={cropCanvasRef}
+                    aria-label="Live filtered document crop stage"
+                    className="max-h-[420px] max-w-full w-auto h-auto block rounded-md"
+                  />
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="absolute inset-0 w-full h-full pointer-events-none"
                   >
-                    <img
-                      src={sourcePreviewUrl}
-                      alt="Document crop stage"
-                      draggable={false}
-                      className="max-h-[420px] w-auto block rounded-md"
+                    <polygon
+                      points={quadPolygonPoints}
+                      fill="rgba(245, 158, 11, 0.14)"
+                      stroke="#F59E0B"
+                      strokeWidth="0.7"
                     />
-                    <svg
-                      viewBox="0 0 100 100"
-                      preserveAspectRatio="none"
-                      className="absolute inset-0 w-full h-full pointer-events-none"
+                  </svg>
+                  {corners.map((pt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Corner ${idx + 1}`}
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setDraggingIdx(idx);
+                      }}
+                      style={{
+                        left: `${pt.x * 100}%`,
+                        top: `${pt.y * 100}%`,
+                      }}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border-2 border-white shadow-lg flex items-center justify-center cursor-grab active:cursor-grabbing transition-transform ${
+                        draggingIdx === idx ? 'bg-amber-400 scale-115' : 'bg-amber-500'
+                      }`}
                     >
-                      <polygon
-                        points={quadPolygonPoints}
-                        fill="rgba(245, 158, 11, 0.14)"
-                        stroke="#F59E0B"
-                        strokeWidth="0.7"
+                      <span className="w-2 h-2 rounded-full bg-slate-950" />
+                    </button>
+                  ))}
+
+                  {/* 2.5x Circular Magnifier Loupe */}
+                  {draggingIdx !== null && (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        left: `${Math.min(86, Math.max(14, corners[draggingIdx].x * 100))}%`,
+                        top: `${corners[draggingIdx].y * 100}%`,
+                        transform:
+                          corners[draggingIdx].y < 0.28
+                            ? 'translate(-50%, 28px)'
+                            : 'translate(-50%, calc(-100% - 28px))',
+                      }}
+                      className="pointer-events-none absolute z-30 w-[110px] h-[110px] rounded-full border-[3px] border-amber-400 shadow-2xl bg-slate-950 overflow-hidden"
+                    >
+                      <canvas
+                        ref={loupeCanvasRef}
+                        width={220}
+                        height={220}
+                        className="w-full h-full block"
                       />
-                    </svg>
-                    {corners.map((pt, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        aria-label={`Corner ${idx + 1}`}
-                        onPointerDown={(e) => {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          setDraggingIdx(idx);
-                        }}
-                        style={{
-                          left: `${pt.x * 100}%`,
-                          top: `${pt.y * 100}%`,
-                        }}
-                        className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full border-2 border-white shadow-lg flex items-center justify-center cursor-grab active:cursor-grabbing transition-transform ${
-                          draggingIdx === idx ? 'bg-amber-400 scale-115' : 'bg-amber-500'
-                        }`}
-                      >
-                        <span className="w-2 h-2 rounded-full bg-slate-950" />
-                      </button>
-                    ))}
-                  </div>
-                )}
+                      <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/80 font-mono text-[9px] font-bold text-amber-300">
+                        2.5×
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -723,9 +889,10 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Scan Quality
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {(
                     [
+                      { id: 'original', label: 'Original', desc: '100% Full Res' },
                       { id: 'high', label: 'High', desc: '2800px · 94%' },
                       { id: 'print', label: 'Print', desc: '2200px · 88%' },
                       { id: 'compact', label: 'Compact', desc: '1500px · 74%' },

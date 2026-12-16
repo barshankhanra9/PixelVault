@@ -281,6 +281,14 @@ function PixelVaultShell() {
                     <ExamKitTool
                       onBack={handleBackFromTool}
                       portalPresetId={selectedPortalId}
+                      onSelectPortal={(id) => {
+                        setSelectedPortalId(id);
+                        pushPath(
+                          id
+                            ? `/exam-photo-resizer?portal=${encodeURIComponent(id)}`
+                            : '/exam-photo-resizer'
+                        );
+                      }}
                       onOpenPresets={() => handleSelectTab('exam-presets')}
                       onClearPortal={() => {
                         setSelectedPortalId(null);

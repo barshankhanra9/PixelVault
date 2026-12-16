@@ -194,6 +194,20 @@ export const ExamPresetsView: React.FC<ExamPresetsViewProps> = ({ onUsePreset })
                     </dl>
                   </div>
                 </div>
+
+                {preset.leftThumb && (
+                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      Left Thumb Impression:
+                    </span>
+                    <span className="font-mono text-slate-700 dark:text-slate-300 tabular-nums">
+                      {preset.leftThumb.dimensionsPx} ·{' '}
+                      <span className="font-semibold text-amber-600 dark:text-amber-400">
+                        {preset.leftThumb.kbRangeLabel}
+                      </span>
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">

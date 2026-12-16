@@ -345,11 +345,11 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
       title: 'Local Recent Files Vault',
       drawerTitle: 'Recent Files',
       subtitle:
-        'Your last 5 processed outputs are cached privately inside browser IndexedDB. Nothing is ever uploaded.',
+        'Your last 10 processed outputs are cached privately inside browser IndexedDB. Nothing is ever uploaded.',
       privacyBadge: 'Stored locally in IndexedDB · Never uploaded',
       emptyTitle: 'No recent processed files yet',
       emptyDesc:
-        'Process or download any photo, exam signature, merged ID card, or PDF and your last 5 outputs will appear here.',
+        'Process or download any photo, exam signature, merged ID card, or PDF and your last 10 outputs will appear here.',
       exploreTools: 'Browse All Tools',
       downloadAgain: 'Download Again',
       clearAll: 'Clear All Local History',
@@ -591,11 +591,11 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
       title: 'स्थानीय हाल की फ़ाइलें (Vault)',
       drawerTitle: 'हाल की फ़ाइलें',
       subtitle:
-        'आपकी पिछली 5 प्रोसेस की गई फ़ाइलें निजी रूप से ब्राउज़र IndexedDB में सुरक्षित रहती हैं। कोई अपलोड नहीं होता।',
+        'आपकी पिछली 10 प्रोसेस की गई फ़ाइलें निजी रूप से ब्राउज़र IndexedDB में सुरक्षित रहती हैं। कोई अपलोड नहीं होता।',
       privacyBadge: 'IndexedDB में स्थानीय रूप से सहेजा गया · कोई अपलोड नहीं',
       emptyTitle: 'अभी कोई हाल की फ़ाइल नहीं है',
       emptyDesc:
-        'किसी भी फ़ोटो, परीक्षा हस्ताक्षर, ID कार्ड या PDF को प्रोसेस करें — आपकी पिछली 5 फ़ाइलें यहाँ दिखेंगी।',
+        'किसी भी फ़ोटो, परीक्षा हस्ताक्षर, ID कार्ड या PDF को प्रोसेस करें — आपकी पिछली 10 फ़ाइलें यहाँ दिखेंगी।',
       exploreTools: 'सभी टूल देखें',
       downloadAgain: 'फिर डाउनलोड करें',
       clearAll: 'सारा स्थानीय इतिहास मिटाएं',
@@ -837,11 +837,11 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
       title: 'লোকাল সাম্প্রতিক ফাইল ভল্ট',
       drawerTitle: 'সাম্প্রতিক ফাইল',
       subtitle:
-        'আপনার শেষ ৫টি প্রসেস করা ফাইল ব্যক্তিগতভাবে ব্রাউজারের IndexedDB-তে সংরক্ষিত থাকে। কোনো সার্ভারে পাঠানো হয় না।',
+        'আপনার শেষ ১০টি প্রসেস করা ফাইল ব্যক্তিগতভাবে ব্রাউজারের IndexedDB-তে সংরক্ষিত থাকে। কোনো সার্ভারে পাঠানো হয় না।',
       privacyBadge: 'IndexedDB-তে লোকাল সেভ করা · কোনো আপলোড নয়',
       emptyTitle: 'এখনো কোনো সাম্প্রতিক ফাইল নেই',
       emptyDesc:
-        'যেকোনো ছবি, পরীক্ষার স্বাক্ষর, আইডি কার্ড বা PDF প্রসেস করুন — শেষ ৫টি আউটপুট এখানে দেখা যাবে।',
+        'যেকোনো ছবি, পরীক্ষার স্বাক্ষর, আইডি কার্ড বা PDF প্রসেস করুন — শেষ ১০টি আউটপুট এখানে দেখা যাবে।',
       exploreTools: 'সব টুলস দেখুন',
       downloadAgain: 'আবার ডাউনলোড',
       clearAll: 'সব লোকাল হিস্ট্রি মুছুন',

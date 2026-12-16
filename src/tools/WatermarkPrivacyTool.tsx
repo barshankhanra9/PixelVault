@@ -229,32 +229,52 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
     setIsProcessing(true);
     setErrorMsg(null);
     setDurationMs(null);
-    setProgressState({ percent: 0, stage: 'Scanning metadata…' });
-    await yieldFrame(16);
+    setProgressState({ percent: 0, stage: 'Starting…' });
+    await new Promise((r) => setTimeout(r, 16));
 
     const newUrls: string[] = [];
     const nextItems: ProcessedItem[] = [];
+    const total = queuedPhotos.length;
 
     try {
-      for (let i = 0; i < queuedPhotos.length; i++) {
+      for (let i = 0; i < total; i++) {
         if (runIdRef.current !== currentRun) {
           newUrls.forEach((u) => URL.revokeObjectURL(u));
           return;
         }
 
         const file = queuedPhotos[i].file;
-        const basePct = Math.round((i / queuedPhotos.length) * 92);
+        const calcPct = (stepPct: number) => Math.round(((i + stepPct / 100) / total) * 100);
+
         setProgressState({
-          percent: Math.max(4, basePct),
-          stage: `Processing ${i + 1} of ${queuedPhotos.length}…`,
+          percent: calcPct(15),
+          stage: total > 1 ? `Decoding (${i + 1}/${total})…` : 'Decoding image…',
           detail: file.name,
         });
-        await yieldFrame(14);
+        await new Promise((r) => setTimeout(r, 16));
 
         const beforeMeta = await scanImageMetadata(file);
         const decoded = await decodeImageFast(file);
         const outMime = resolveOutputMime(file, outputFormat);
         const fillBg = outMime === 'image/jpeg' ? '#FFFFFF' : undefined;
+
+        if (runIdRef.current !== currentRun) {
+          decoded.release();
+          newUrls.forEach((u) => URL.revokeObjectURL(u));
+          return;
+        }
+
+        setProgressState({
+          percent: calcPct(50),
+          stage:
+            enableWatermark && stripExif
+              ? 'Applying watermark & stripping EXIF…'
+              : enableWatermark
+              ? 'Applying watermark…'
+              : 'Stripping EXIF & GPS…',
+          detail: file.name,
+        });
+        await new Promise((r) => setTimeout(r, 16));
 
         let canvas: HTMLCanvasElement;
         try {
@@ -278,6 +298,13 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
             colorId,
           });
         }
+
+        setProgressState({
+          percent: calcPct(85),
+          stage: total > 1 ? `Encoding (${i + 1}/${total})…` : 'Encoding clean image…',
+          detail: file.name,
+        });
+        await new Promise((r) => setTimeout(r, 16));
 
         const q = Math.max(0.2, Math.min(1, quality / 100));
         const outputBlob = await canvasToBlob(
@@ -306,15 +333,19 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
           width: outW,
           height: outH,
         });
+
+        setProgressState({
+          percent: calcPct(100),
+          stage: i === total - 1 ? 'Complete!' : `Completed ${i + 1} of ${total}`,
+          detail: file.name,
+        });
+        await new Promise((r) => setTimeout(r, 16));
       }
 
       if (runIdRef.current !== currentRun) {
         newUrls.forEach((u) => URL.revokeObjectURL(u));
         return;
       }
-
-      setProgressState({ percent: 100, stage: 'Complete!' });
-      await yieldFrame(16);
 
       revokeResultUrls();
       resultUrlsRef.current = newUrls;
@@ -347,6 +378,7 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
     }
     setErrorMsg(null);
     setDurationMs(null);
+    setProgressState({ percent: 0, stage: 'Idle' });
     revokeResultUrls();
     setResults([]);
     setSelectedId(null);
@@ -370,6 +402,7 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
   const handleTrySample = async () => {
     setLoadingSample(true);
     setErrorMsg(null);
+    setProgressState({ percent: 0, stage: 'Idle' });
     try {
       const sample = await createSamplePhotoWithExifFile();
       queuedPhotos.forEach((q) => {

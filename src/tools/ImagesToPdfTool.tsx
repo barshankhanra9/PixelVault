@@ -7,6 +7,7 @@ import {
   FilePlus2,
   GripVertical,
   ImagePlus,
+  RotateCw,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -17,7 +18,6 @@ import {
   canvasToBlob,
   decodeImageFast,
   downloadBlob,
-  drawScaledCanvas,
   formatBytes,
   yieldFrame,
 } from '../utils/fileUtils';
@@ -27,6 +27,7 @@ interface ImagePageItem {
   id: string;
   file: File;
   previewUrl: string;
+  rotation: 0 | 90 | 180 | 270;
 }
 
 type QualityTier = 'print' | 'high' | 'balanced' | 'custom';
@@ -127,6 +128,7 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
         file,
         previewUrl: url,
+        rotation: 0,
       };
     });
 
@@ -154,6 +156,17 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
       copy.splice(target, 0, moved);
       return copy;
     });
+    setLastPdfInfo(null);
+  };
+
+  const rotateItem = (id: string) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, rotation: ((item.rotation + 90) % 360) as 0 | 90 | 180 | 270 }
+          : item
+      )
+    );
     setLastPdfInfo(null);
   };
 
@@ -198,8 +211,11 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
       await yieldFrame(16);
 
       const decoded = await decodeImageFast(items[i].file);
-      let w = decoded.width;
-      let h = decoded.height;
+      const rot = items[i].rotation;
+      const effW = rot === 90 || rot === 270 ? decoded.height : decoded.width;
+      const effH = rot === 90 || rot === 270 ? decoded.width : decoded.height;
+      let w = effW;
+      let h = effH;
       const longest = Math.max(w, h);
       if (longest > maxDimension) {
         const scale = maxDimension / longest;
@@ -207,14 +223,25 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         h = Math.max(1, Math.round(h * scale));
       }
 
-      const canvas = drawScaledCanvas(
-        decoded.source,
-        decoded.width,
-        decoded.height,
-        w,
-        h,
-        '#FFFFFF'
-      );
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, w);
+      canvas.height = Math.max(1, h);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        decoded.release();
+        throw new Error('Canvas 2D context unavailable.');
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const drawW = rot === 90 || rot === 270 ? canvas.height : canvas.width;
+      const drawH = rot === 90 || rot === 270 ? canvas.width : canvas.height;
+      ctx.drawImage(decoded.source, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
       decoded.release();
 
       const jpgBlob = await canvasToBlob(canvas, 'image/jpeg', jpegQuality);
@@ -576,22 +603,39 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
                   <span className="font-mono text-xs font-bold text-slate-400 w-5 text-center shrink-0">
                     {idx + 1}
                   </span>
-                  <img
-                    src={item.previewUrl}
-                    alt={item.file.name}
-                    className="w-11 h-14 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
-                  />
+                  <div className="w-12 h-14 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center overflow-hidden">
+                    <img
+                      src={item.previewUrl}
+                      alt={item.file.name}
+                      style={{ transform: `rotate(${item.rotation}deg)` }}
+                      className="max-w-full max-h-full object-contain transition-transform duration-150"
+                    />
+                  </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                       {item.file.name}
                     </p>
                     <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
                       {formatBytes(item.file.size)}
+                      {item.rotation !== 0 ? ` · ${item.rotation}°` : ''}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => rotateItem(item.id)}
+                    aria-label="Rotate page 90 degrees"
+                    title="Rotate 90°"
+                    className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-all active:scale-95 ${
+                      item.rotation !== 0
+                        ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <RotateCw className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => moveItem(idx, -1)}

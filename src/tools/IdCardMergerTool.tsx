@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PDFDocument } from 'pdf-lib';
 import {
   ArrowLeftRight,
+  Check,
   CreditCard,
+  Crop,
   Download,
   ImagePlus,
   Play,
+  RotateCcw,
   RotateCw,
   Trash2,
+  X,
 } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
 import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
@@ -21,10 +25,29 @@ import {
   yieldFrame,
 } from '../utils/fileUtils';
 
+interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const FULL_CROP: CropRect = { x: 0, y: 0, w: 1, h: 1 };
+
+function rotateCrop90CW(crop: CropRect): CropRect {
+  return {
+    x: Math.max(0, Math.min(1, 1 - (crop.y + crop.h))),
+    y: Math.max(0, Math.min(1, crop.x)),
+    w: Math.max(0.05, Math.min(1, crop.h)),
+    h: Math.max(0.05, Math.min(1, crop.w)),
+  };
+}
+
 interface CardSlot {
   file: File;
   previewUrl: string;
   rotation: 0 | 90 | 180 | 270;
+  crop: CropRect;
 }
 
 type IdLayout = 'top-bottom' | 'side-by-side';
@@ -97,9 +120,339 @@ async function createSampleIdPair(): Promise<{ front: File; back: File }> {
   return { front, back };
 }
 
+type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
+
+const CardPreviewThumb: React.FC<{ slot: CardSlot; alt: string }> = ({ slot, alt }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const decoded = await decodeImageFast(slot.file);
+        if (cancelled) {
+          decoded.release();
+          return;
+        }
+        const rot = slot.rotation;
+        const effW = rot === 90 || rot === 270 ? decoded.height : decoded.width;
+        const effH = rot === 90 || rot === 270 ? decoded.width : decoded.height;
+
+        const rotCanvas = document.createElement('canvas');
+        rotCanvas.width = effW;
+        rotCanvas.height = effH;
+        const rctx = rotCanvas.getContext('2d');
+        if (rctx) {
+          rctx.translate(effW / 2, effH / 2);
+          rctx.rotate((rot * Math.PI) / 180);
+          rctx.drawImage(decoded.source, -decoded.width / 2, -decoded.height / 2);
+        }
+        decoded.release();
+
+        const sx = slot.crop.x * effW;
+        const sy = slot.crop.y * effH;
+        const sw = Math.max(8, slot.crop.w * effW);
+        const sh = Math.max(8, slot.crop.h * effH);
+
+        const maxThumb = 480;
+        const scale = Math.min(1, maxThumb / Math.max(sw, sh));
+        const outW = Math.max(1, Math.round(sw * scale));
+        const outH = Math.max(1, Math.round(sh * scale));
+
+        const out = canvasRef.current;
+        if (out) {
+          out.width = outW;
+          out.height = outH;
+          const octx = out.getContext('2d');
+          if (octx) {
+            octx.imageSmoothingEnabled = true;
+            octx.imageSmoothingQuality = 'high';
+            octx.drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
+          }
+        }
+        rotCanvas.width = 0;
+        rotCanvas.height = 0;
+      } catch {
+        // ignore thumbnail errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [slot.file, slot.rotation, slot.crop]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-label={alt}
+      className="max-h-[168px] max-w-full w-auto h-auto rounded shadow-sm border border-slate-200 dark:border-slate-700"
+    />
+  );
+};
+
+interface IdCropModalProps {
+  title: string;
+  slot: CardSlot;
+  onClose: () => void;
+  onApply: (rotation: 0 | 90 | 180 | 270, crop: CropRect) => void;
+}
+
+const IdCropModal: React.FC<IdCropModalProps> = ({ title, slot, onClose, onApply }) => {
+  const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(slot.rotation);
+  const [crop, setCrop] = useState<CropRect>(slot.crop);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    handle: DragHandle;
+    startX: number;
+    startY: number;
+    startCrop: CropRect;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const decoded = await decodeImageFast(slot.file);
+        if (cancelled) {
+          decoded.release();
+          return;
+        }
+        const effW = rotation === 90 || rotation === 270 ? decoded.height : decoded.width;
+        const effH = rotation === 90 || rotation === 270 ? decoded.width : decoded.height;
+        const maxStage = 1000;
+        const scale = Math.min(1, maxStage / Math.max(effW, effH));
+        const cw = Math.max(1, Math.round(effW * scale));
+        const ch = Math.max(1, Math.round(effH * scale));
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.translate(cw / 2, ch / 2);
+            ctx.rotate((rotation * Math.PI) / 180);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(
+              decoded.source,
+              (-decoded.width * scale) / 2,
+              (-decoded.height * scale) / 2,
+              decoded.width * scale,
+              decoded.height * scale
+            );
+          }
+        }
+        decoded.release();
+      } catch {
+        // ignore decode error
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [slot.file, rotation]);
+
+  const startDrag = (handle: DragHandle, e: React.PointerEvent) => {
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dragRef.current = {
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCrop: { ...crop },
+    };
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!dragRef.current || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dx = (e.clientX - dragRef.current.startX) / rect.width;
+    const dy = (e.clientY - dragRef.current.startY) / rect.height;
+    const s = dragRef.current.startCrop;
+    const MIN = 0.1;
+
+    if (dragRef.current.handle === 'move') {
+      const nx = Math.max(0, Math.min(1 - s.w, s.x + dx));
+      const ny = Math.max(0, Math.min(1 - s.h, s.y + dy));
+      setCrop({ x: nx, y: ny, w: s.w, h: s.h });
+      return;
+    }
+
+    let left = s.x;
+    let top = s.y;
+    let right = s.x + s.w;
+    let bottom = s.y + s.h;
+
+    if (dragRef.current.handle.includes('w')) {
+      left = Math.max(0, Math.min(right - MIN, s.x + dx));
+    }
+    if (dragRef.current.handle.includes('e')) {
+      right = Math.min(1, Math.max(left + MIN, s.x + s.w + dx));
+    }
+    if (dragRef.current.handle.includes('n')) {
+      top = Math.max(0, Math.min(bottom - MIN, s.y + dy));
+    }
+    if (dragRef.current.handle.includes('s')) {
+      bottom = Math.min(1, Math.max(top + MIN, s.y + s.h + dy));
+    }
+
+    setCrop({ x: left, y: top, w: right - left, h: bottom - top });
+  };
+
+  const stopDrag = () => {
+    dragRef.current = null;
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Crop ${title}`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6"
+    >
+      <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
+              Crop &amp; Rotate — {title}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Drag corners to crop card edges cleanly or rotate 90° before merging.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close cropper"
+            className="min-h-[38px] min-w-[38px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="rounded-xl bg-slate-950 p-3 flex items-center justify-center overflow-hidden">
+          <div
+            ref={stageRef}
+            onPointerMove={onPointerMove}
+            onPointerUp={stopDrag}
+            onPointerCancel={stopDrag}
+            className="relative inline-block select-none touch-none max-w-full"
+          >
+            <canvas
+              ref={canvasRef}
+              className="max-h-[55vh] max-w-full w-auto h-auto block rounded"
+            />
+            {/* Darkened outer mask */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            >
+              <defs>
+                <mask id="id-crop-mask">
+                  <rect width="100" height="100" fill="white" />
+                  <rect
+                    x={crop.x * 100}
+                    y={crop.y * 100}
+                    width={crop.w * 100}
+                    height={crop.h * 100}
+                    fill="black"
+                  />
+                </mask>
+              </defs>
+              <rect
+                width="100"
+                height="100"
+                fill="rgba(2, 6, 23, 0.58)"
+                mask="url(#id-crop-mask)"
+              />
+            </svg>
+
+            {/* Draggable Crop Box */}
+            <div
+              onPointerDown={(e) => startDrag('move', e)}
+              style={{
+                left: `${crop.x * 100}%`,
+                top: `${crop.y * 100}%`,
+                width: `${crop.w * 100}%`,
+                height: `${crop.h * 100}%`,
+              }}
+              className="absolute border-2 border-amber-400 cursor-move touch-none"
+            >
+              {(
+                [
+                  { h: 'nw' as const, cls: '-top-2.5 -left-2.5 cursor-nwse-resize' },
+                  { h: 'ne' as const, cls: '-top-2.5 -right-2.5 cursor-nesw-resize' },
+                  { h: 'sw' as const, cls: '-bottom-2.5 -left-2.5 cursor-nesw-resize' },
+                  { h: 'se' as const, cls: '-bottom-2.5 -right-2.5 cursor-nwse-resize' },
+                ] as const
+              ).map((corner) => (
+                <button
+                  key={corner.h}
+                  type="button"
+                  aria-label={`Resize ${corner.h}`}
+                  onPointerDown={(e) => startDrag(corner.h, e)}
+                  className={`absolute w-5 h-5 rounded-full bg-amber-400 border-2 border-white shadow-md ${corner.cls}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setRotation((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270);
+                setCrop((c) => rotateCrop90CW(c));
+              }}
+              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>Rotate 90° ({rotation}°)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCrop(FULL_CROP)}
+              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Crop</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => onApply(rotation, crop)}
+              className="min-h-[40px] px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+            >
+              <Check className="w-4 h-4" />
+              <span>Apply Crop</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
   const [frontSlot, setFrontSlot] = useState<CardSlot | null>(null);
   const [backSlot, setBackSlot] = useState<CardSlot | null>(null);
+  const [croppingSide, setCroppingSide] = useState<'front' | 'back' | null>(null);
 
   const [layout, setLayout] = useState<IdLayout>('top-bottom');
   const [quality, setQuality] = useState<IdQuality>('print-300');
@@ -146,11 +499,11 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
     if (side === 'front') {
       if (trackedUrlsRef.current.front) URL.revokeObjectURL(trackedUrlsRef.current.front);
       trackedUrlsRef.current.front = url;
-      setFrontSlot({ file, previewUrl: url, rotation: 0 });
+      setFrontSlot({ file, previewUrl: url, rotation: 0, crop: FULL_CROP });
     } else {
       if (trackedUrlsRef.current.back) URL.revokeObjectURL(trackedUrlsRef.current.back);
       trackedUrlsRef.current.back = url;
-      setBackSlot({ file, previewUrl: url, rotation: 0 });
+      setBackSlot({ file, previewUrl: url, rotation: 0, crop: FULL_CROP });
     }
   };
 
@@ -170,7 +523,13 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
 
   const rotateSlot = (side: 'front' | 'back') => {
     const updater = (prev: CardSlot | null): CardSlot | null =>
-      prev ? { ...prev, rotation: ((prev.rotation + 90) % 360) as 0 | 90 | 180 | 270 } : null;
+      prev
+        ? {
+            ...prev,
+            rotation: ((prev.rotation + 90) % 360) as 0 | 90 | 180 | 270,
+            crop: rotateCrop90CW(prev.crop),
+          }
+        : null;
     if (side === 'front') setFrontSlot(updater);
     else setBackSlot(updater);
     setResultBlob(null);
@@ -200,11 +559,26 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
       const effW = rot === 90 || rot === 270 ? decoded.height : decoded.width;
       const effH = rot === 90 || rot === 270 ? decoded.width : decoded.height;
 
+      const rotCanvas = document.createElement('canvas');
+      rotCanvas.width = effW;
+      rotCanvas.height = effH;
+      const rctx = rotCanvas.getContext('2d')!;
+      rctx.translate(effW / 2, effH / 2);
+      rctx.rotate((rot * Math.PI) / 180);
+      rctx.imageSmoothingEnabled = true;
+      rctx.imageSmoothingQuality = 'high';
+      rctx.drawImage(decoded.source, -decoded.width / 2, -decoded.height / 2);
+
+      const sx = slot.crop.x * effW;
+      const sy = slot.crop.y * effH;
+      const sw = Math.max(16, slot.crop.w * effW);
+      const sh = Math.max(16, slot.crop.h * effH);
+
       const labelOffset = labelText ? Math.round(boxH * 0.08) : 0;
       const availH = boxH - labelOffset;
-      const scale = Math.min(boxW / effW, availH / effH);
-      const drawW = effW * scale;
-      const drawH = effH * scale;
+      const scale = Math.min(boxW / sw, availH / sh);
+      const drawW = sw * scale;
+      const drawH = sh * scale;
       const cx = boxX + boxW / 2;
       const cy = boxY + labelOffset + availH / 2;
 
@@ -217,15 +591,13 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
       }
 
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate((rot * Math.PI) / 180);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-
-      const targetW = rot === 90 || rot === 270 ? drawH : drawW;
-      const targetH = rot === 90 || rot === 270 ? drawW : drawH;
-      ctx.drawImage(decoded.source, -targetW / 2, -targetH / 2, targetW, targetH);
+      ctx.drawImage(rotCanvas, sx, sy, sw, sh, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
       ctx.restore();
+
+      rotCanvas.width = 0;
+      rotCanvas.height = 0;
 
       // Subtle hairline border around the ID card
       ctx.strokeStyle = '#CBD5E1';
@@ -430,6 +802,19 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() => setCroppingSide(item.side)}
+                    aria-label={`Crop ${item.title}`}
+                    className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                      item.slot.crop.w < 0.99 || item.slot.crop.h < 0.99
+                        ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Crop className="w-3.5 h-3.5" />
+                    <span>Crop</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => rotateSlot(item.side)}
                     aria-label={`Rotate ${item.title}`}
                     className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
@@ -472,12 +857,7 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
             ) : (
               <div className="space-y-2">
                 <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] p-3 flex items-center justify-center h-[190px] overflow-hidden">
-                  <img
-                    src={item.slot.previewUrl}
-                    alt={`${item.title} preview`}
-                    style={{ transform: `rotate(${item.slot.rotation}deg)` }}
-                    className="max-h-[160px] max-w-full object-contain rounded transition-transform duration-150"
-                  />
+                  <CardPreviewThumb slot={item.slot} alt={`${item.title} preview`} />
                 </div>
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                   <span className="truncate">{item.slot.file.name}</span>
@@ -669,6 +1049,30 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
             />
           </div>
         </div>
+      )}
+      {croppingSide === 'front' && frontSlot && (
+        <IdCropModal
+          title="Front Side"
+          slot={frontSlot}
+          onClose={() => setCroppingSide(null)}
+          onApply={(rot, crop) => {
+            setFrontSlot((prev) => (prev ? { ...prev, rotation: rot, crop } : null));
+            setResultBlob(null);
+            setCroppingSide(null);
+          }}
+        />
+      )}
+      {croppingSide === 'back' && backSlot && (
+        <IdCropModal
+          title="Back Side"
+          slot={backSlot}
+          onClose={() => setCroppingSide(null)}
+          onApply={(rot, crop) => {
+            setBackSlot((prev) => (prev ? { ...prev, rotation: rot, crop } : null));
+            setResultBlob(null);
+            setCroppingSide(null);
+          }}
+        />
       )}
     </ToolShell>
   );

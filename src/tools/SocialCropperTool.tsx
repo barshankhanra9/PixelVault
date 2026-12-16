@@ -16,6 +16,7 @@ import { createSamplePhotoFile } from '../utils/sampleGenerator';
 
 type AspectPresetId = 'original' | 'ig-4-5' | 'story-9-16' | 'yt-16-9' | 'square-1-1';
 type OutputMime = 'image/jpeg' | 'image/png' | 'image/webp';
+type BackdropFillMode = 'blur' | 'white' | 'black' | 'dominant' | 'custom';
 
 interface AspectPreset {
   id: AspectPresetId;
@@ -91,6 +92,69 @@ function drawBlurredBackdrop(
   ctx.fillRect(0, 0, targetW, targetH);
 }
 
+function toHexByte(n: number): string {
+  return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+}
+
+function extractDominantColor(source: CanvasImageSource, srcW: number, srcH: number): string {
+  const sampleSize = 32;
+  const off = document.createElement('canvas');
+  off.width = sampleSize;
+  off.height = sampleSize;
+  const octx = off.getContext('2d');
+  if (!octx) return '#1E293B';
+
+  octx.drawImage(source, 0, 0, srcW, srcH, 0, 0, sampleSize, sampleSize);
+  const data = octx.getImageData(0, 0, sampleSize, sampleSize).data;
+  off.width = 0;
+  off.height = 0;
+
+  const buckets = new Map<number, { weight: number; rSum: number; gSum: number; bSum: number }>();
+  let totalR = 0;
+  let totalG = 0;
+  let totalB = 0;
+  let count = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    if (a < 128) continue;
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    totalR += r;
+    totalG += g;
+    totalB += b;
+    count++;
+
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    const sat = maxC - minC;
+    const weight = sat > 24 ? 2.2 : 1.0;
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.weight += weight;
+      existing.rSum += r * weight;
+      existing.gSum += g * weight;
+      existing.bSum += b * weight;
+    } else {
+      buckets.set(key, { weight, rSum: r * weight, gSum: g * weight, bSum: b * weight });
+    }
+  }
+
+  if (count === 0) return '#0B0F19';
+
+  let best: { weight: number; rSum: number; gSum: number; bSum: number } | null = null;
+  for (const b of buckets.values()) {
+    if (!best || b.weight > best.weight) best = b;
+  }
+
+  if (best && best.weight > 0) {
+    return `#${toHexByte(best.rSum / best.weight)}${toHexByte(best.gSum / best.weight)}${toHexByte(best.bSum / best.weight)}`;
+  }
+  return `#${toHexByte(totalR / count)}${toHexByte(totalG / count)}${toHexByte(totalB / count)}`;
+}
+
 const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
@@ -98,6 +162,9 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
 
   const [presetId, setPresetId] = useState<AspectPresetId>('ig-4-5');
   const [noCropBlur, setNoCropBlur] = useState<boolean>(true);
+  const [backdropMode, setBackdropMode] = useState<BackdropFillMode>('blur');
+  const [customBgColor, setCustomBgColor] = useState<string>('#6366F1');
+  const [dominantColor, setDominantColor] = useState<string>('#1E293B');
   const [blurAmount, setBlurAmount] = useState<number>(28);
   const [panX, setPanX] = useState<number>(0);
   const [panY, setPanY] = useState<number>(0);
@@ -151,6 +218,7 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
     try {
       const dec = await decodeImageFast(file);
       setNaturalDims({ w: dec.width, h: dec.height });
+      setDominantColor(extractDominantColor(dec.source, dec.width, dec.height));
       dec.release();
     } catch {
       // ignore dim probe
@@ -223,8 +291,6 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
         if (preset.id === 'original') {
           ctx.drawImage(decoded.source, 0, 0, natW, natH, 0, 0, targetW, targetH);
         } else if (noCropBlur) {
-          drawBlurredBackdrop(ctx, decoded.source, natW, natH, targetW, targetH, blurAmount);
-
           let fitW = targetW;
           let fitH = targetH;
           if (srcRatio > dstRatio) {
@@ -237,11 +303,26 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
           const x = (targetW - fitW) / 2;
           const y = (targetH - fitH) / 2;
 
-          ctx.save();
-          ctx.shadowColor = 'rgba(0,0,0,0.45)';
-          ctx.shadowBlur = 32;
-          ctx.drawImage(decoded.source, 0, 0, natW, natH, x, y, fitW, fitH);
-          ctx.restore();
+          if (backdropMode === 'blur') {
+            drawBlurredBackdrop(ctx, decoded.source, natW, natH, targetW, targetH, blurAmount);
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 32;
+            ctx.drawImage(decoded.source, 0, 0, natW, natH, x, y, fitW, fitH);
+            ctx.restore();
+          } else {
+            const fillHex =
+              backdropMode === 'white'
+                ? '#FFFFFF'
+                : backdropMode === 'black'
+                ? '#000000'
+                : backdropMode === 'dominant'
+                ? extractDominantColor(decoded.source, natW, natH)
+                : customBgColor;
+            ctx.fillStyle = fillHex;
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(decoded.source, 0, 0, natW, natH, x, y, fitW, fitH);
+          }
         } else {
           let cropW = natW;
           let cropH = natH;
@@ -404,10 +485,10 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
                     <div>
                       <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                         <Sparkles className="w-4 h-4 text-violet-500" />
-                        <span>No-Crop Blurred Background</span>
+                        <span>No-Crop Full Photo Frame</span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Keep 100% of your photo visible over a blurred backdrop
+                        Keep 100% of your photo visible over blur or solid colors
                       </p>
                     </div>
                     <button
@@ -428,19 +509,103 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
                   </div>
 
                   {noCropBlur ? (
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                        <span>Backdrop Blur</span>
-                        <span className="font-mono tabular-nums">{blurAmount}px</span>
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                          Background Fill
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setBackdropMode('blur')}
+                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
+                              backdropMode === 'blur'
+                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            Blurred
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBackdropMode('white')}
+                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                              backdropMode === 'white'
+                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <span className="w-3 h-3 rounded-full bg-white border border-slate-300 shrink-0" />
+                            <span>Pure White</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBackdropMode('black')}
+                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                              backdropMode === 'black'
+                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <span className="w-3 h-3 rounded-full bg-black border border-slate-600 shrink-0" />
+                            <span>Pitch Black</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBackdropMode('dominant')}
+                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                              backdropMode === 'dominant'
+                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-slate-400/60 shrink-0"
+                              style={{ backgroundColor: dominantColor }}
+                            />
+                            <span>Auto Color</span>
+                          </button>
+                          <label
+                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all sm:col-span-2 ${
+                              backdropMode === 'custom'
+                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <input
+                              type="color"
+                              value={customBgColor}
+                              onChange={(e) => {
+                                setCustomBgColor(e.target.value);
+                                setBackdropMode('custom');
+                              }}
+                              aria-label="Custom background color picker"
+                              className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer shrink-0"
+                            />
+                            <span>Custom</span>
+                            <span className="font-mono text-[10px] opacity-75 uppercase">
+                              {customBgColor}
+                            </span>
+                          </label>
+                        </div>
                       </div>
-                      <input
-                        type="range"
-                        min={8}
-                        max={44}
-                        value={blurAmount}
-                        onChange={(e) => setBlurAmount(Number(e.target.value))}
-                        className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                      />
+
+                      {backdropMode === 'blur' && (
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                            <span>Backdrop Blur</span>
+                            <span className="font-mono tabular-nums">{blurAmount}px</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={8}
+                            max={44}
+                            value={blurAmount}
+                            onChange={(e) => setBlurAmount(Number(e.target.value))}
+                            className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                          />
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-3">

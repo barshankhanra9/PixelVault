@@ -1,7 +1,6 @@
 import React from 'react';
-import { Clock, GraduationCap, LayoutGrid, Shield } from 'lucide-react';
+import { GraduationCap, LayoutGrid, Shield } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { useRecentVault } from '../context/RecentVaultContext';
 import { NavTab } from '../types/tools';
 
 interface BottomNavProps {
@@ -11,7 +10,6 @@ interface BottomNavProps {
 
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) => {
   const { t } = useLanguage();
-  const { count: recentCount } = useRecentVault();
 
   const tabs: {
     id: NavTab;
@@ -21,7 +19,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
   }[] = [
     { id: 'all', label: t.nav.allTools, icon: LayoutGrid },
     { id: 'exam-presets', label: t.nav.examPresets, icon: GraduationCap },
-    { id: 'recent', label: t.nav.recent, icon: Clock, badge: recentCount },
     { id: 'privacy', label: t.nav.privacyInfo, icon: Shield },
   ];
 
@@ -30,7 +27,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
       aria-label="Mobile bottom navigation"
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-[#0B0F19]/92 backdrop-blur-md pb-safe"
     >
-      <div className="grid grid-cols-4 h-[60px] items-center">
+      <div className="grid grid-cols-3 h-[60px] items-center">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;

@@ -1,21 +1,32 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Crop,
   Download,
   FileCheck2,
+  Fingerprint,
   GraduationCap,
   ImagePlus,
+  Lock,
+  Move,
   PenTool,
   Play,
   RotateCcw,
+  RotateCw,
+  SlidersHorizontal,
   Upload,
   UserSquare2,
+  ZoomIn,
 } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
 import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
 import { ToolShell } from '../components/ToolShell';
 import { useLanguage } from '../context/LanguageContext';
-import { ExamPortalPreset, getExamPortalPresetById } from '../data/examPresets';
+import {
+  ExamPortalPreset,
+  INDIAN_EXAM_PRESETS,
+  getExamPortalPresetById,
+} from '../data/examPresets';
 import {
   canvasToBlob,
   compressCanvasToTargetKB,
@@ -31,7 +42,16 @@ import {
   createSampleSignatureFile,
 } from '../utils/sampleGenerator';
 
-type ExamPresetId = 'passport' | 'signature' | 'document';
+type ExamPresetId = 'passport' | 'signature' | 'thumb' | 'document';
+type QuarterTurn = 0 | 90 | 180 | 270;
+type DragHandle = 'move' | 'pan' | 'nw' | 'ne' | 'sw' | 'se';
+
+interface FreeCropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 interface ExamPresetConfig {
   id: ExamPresetId;
@@ -45,6 +65,17 @@ interface ExamPresetConfig {
   description: string;
 }
 
+const DEFAULT_FREE_CROP: FreeCropRect = {
+  x: 0.06,
+  y: 0.06,
+  w: 0.88,
+  h: 0.88,
+};
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
 function buildExamPresets(
   portal: ExamPortalPreset | null,
   labels: {
@@ -56,7 +87,7 @@ function buildExamPresets(
     documentDesc: string;
   }
 ): ExamPresetConfig[] {
-  return [
+  const list: ExamPresetConfig[] = [
     {
       id: 'passport',
       label: labels.passportLabel,
@@ -87,18 +118,162 @@ function buildExamPresets(
         ? `${portal.signature.dimensionsCm} · ${portal.signature.dimensionsPx}`
         : labels.signatureDesc,
     },
-    {
-      id: 'document',
-      label: labels.documentLabel,
-      rangeLabel: '< 200 KB',
-      minKB: 0,
-      maxKB: 200,
-      targetKB: 185,
-      defaultW: 1200,
-      defaultH: 0,
-      description: labels.documentDesc,
-    },
   ];
+
+  if (portal?.leftThumb) {
+    list.push({
+      id: 'thumb',
+      label: 'Left Thumb',
+      rangeLabel: `${portal.leftThumb.minKB}–${portal.leftThumb.maxKB} KB`,
+      minKB: portal.leftThumb.minKB,
+      maxKB: portal.leftThumb.maxKB,
+      targetKB: portal.leftThumb.targetKB,
+      defaultW: portal.leftThumb.widthPx,
+      defaultH: portal.leftThumb.heightPx,
+      description: `${portal.leftThumb.dimensionsCm} · ${portal.leftThumb.dimensionsPx}`,
+    });
+  }
+
+  list.push({
+    id: 'document',
+    label: labels.documentLabel,
+    rangeLabel: '< 200 KB',
+    minKB: 0,
+    maxKB: 200,
+    targetKB: 185,
+    defaultW: 1200,
+    defaultH: 850,
+    description: labels.documentDesc,
+  });
+
+  return list;
+}
+
+function getRotatedDimensions(
+  w: number,
+  h: number,
+  rotate90: QuarterTurn
+): { w: number; h: number } {
+  if (rotate90 === 90 || rotate90 === 270) {
+    return { w: h, h: w };
+  }
+  return { w, h };
+}
+
+function drawTransformedSource(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  boxW: number,
+  boxH: number,
+  options: {
+    fitMode: 'cover' | 'contain' | 'contain-padded';
+    rotate90: QuarterTurn;
+    fineRotateDeg: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+  }
+): void {
+  const { w: effW, h: effH } = getRotatedDimensions(srcW, srcH, options.rotate90);
+  let baseScale = 1;
+  if (options.fitMode === 'cover') {
+    baseScale = Math.max(boxW / effW, boxH / effH);
+  } else if (options.fitMode === 'contain-padded') {
+    baseScale = Math.min((boxW * 0.9) / effW, (boxH * 0.9) / effH);
+  } else {
+    baseScale = Math.min(boxW / effW, boxH / effH);
+  }
+
+  const totalScale = baseScale * options.zoom;
+  const totalAngleRad = ((options.rotate90 + options.fineRotateDeg) * Math.PI) / 180;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(boxW / 2 + options.panX * boxW, boxH / 2 + options.panY * boxH);
+  ctx.rotate(totalAngleRad);
+  ctx.scale(totalScale, totalScale);
+  ctx.drawImage(source, -srcW / 2, -srcH / 2, srcW, srcH);
+  ctx.restore();
+}
+
+function drawNameDateStrip(
+  ctx: CanvasRenderingContext2D,
+  targetW: number,
+  photoAreaH: number,
+  stripHeight: number,
+  candidateName: string,
+  photoDate: string
+): void {
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, photoAreaH, targetW, stripHeight);
+
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = Math.max(1.5, targetW * 0.004);
+  ctx.beginPath();
+  ctx.moveTo(0, photoAreaH);
+  ctx.lineTo(targetW, photoAreaH);
+  ctx.stroke();
+
+  const cleanName = candidateName.trim().toUpperCase() || 'CANDIDATE NAME';
+  const cleanDate = photoDate.trim() || 'DD-MM-YYYY';
+
+  ctx.fillStyle = '#0F172A';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  let fontSize = Math.max(9, Math.round(stripHeight * 0.34));
+  ctx.font = `700 ${fontSize}px sans-serif`;
+  while (ctx.measureText(cleanName).width > targetW - 20 && fontSize > 9) {
+    fontSize -= 1;
+    ctx.font = `700 ${fontSize}px sans-serif`;
+  }
+
+  ctx.fillText(cleanName, targetW / 2, photoAreaH + stripHeight * 0.36);
+  ctx.font = `600 ${Math.max(8, Math.round(stripHeight * 0.27))}px monospace`;
+  ctx.fillText(`DOP: ${cleanDate}`, targetW / 2, photoAreaH + stripHeight * 0.72);
+}
+
+/**
+ * Inserts valid standard JPEG COM (0xFF 0xFE) metadata padding segments immediately
+ * after SOI (0xFF 0xD8) so exact official pixel dimensions (e.g. 140x60 or 138x177)
+ * remain completely untouched while meeting minimum portal KB rules.
+ */
+async function padJpegToMinBytes(blob: Blob, targetBytes: number): Promise<Blob> {
+  if (blob.size >= targetBytes) return blob;
+  const raw = new Uint8Array(await blob.arrayBuffer());
+  if (raw.length < 4 || raw[0] !== 0xff || raw[1] !== 0xd8) {
+    return blob;
+  }
+
+  let remaining = targetBytes - raw.length;
+  const chunks: Uint8Array[] = [raw.slice(0, 2)];
+
+  while (remaining > 4) {
+    const payloadLen = Math.min(65500, remaining - 4);
+    const segLen = payloadLen + 2;
+    const seg = new Uint8Array(payloadLen + 4);
+    seg[0] = 0xff;
+    seg[1] = 0xfe;
+    seg[2] = (segLen >> 8) & 0xff;
+    seg[3] = segLen & 0xff;
+    seg.fill(0x20, 4);
+    chunks.push(seg);
+    remaining -= payloadLen + 4;
+  }
+
+  chunks.push(raw.slice(2));
+  const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
+  const out = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+
+  return new Blob([out], { type: 'image/jpeg' });
 }
 
 function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): void {
@@ -180,6 +355,7 @@ function applyWhitePaperFix(canvas: HTMLCanvasElement, strengthPct: number): voi
 interface ExamKitToolProps {
   onBack: () => void;
   portalPresetId?: string | null;
+  onSelectPortal?: (id: string | null) => void;
   onOpenPresets?: () => void;
   onClearPortal?: () => void;
 }
@@ -187,6 +363,7 @@ interface ExamKitToolProps {
 const ExamKitTool: React.FC<ExamKitToolProps> = ({
   onBack,
   portalPresetId,
+  onSelectPortal,
   onOpenPresets,
   onClearPortal,
 }) => {
@@ -209,6 +386,23 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
   const [presetId, setPresetId] = useState<ExamPresetId>('passport');
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
+  const [editorImage, setEditorImage] = useState<HTMLImageElement | null>(null);
+
+  // Custom Mode adjustable dimensions & KB (string-backed for smooth typing)
+  const [customWidthText, setCustomWidthText] = useState<string>('413');
+  const [customHeightText, setCustomHeightText] = useState<string>('531');
+  const [customTargetKBText, setCustomTargetKBText] = useState<string>('42');
+
+  // Interactive framing transforms (active in ALL modes)
+  const [rotate90, setRotate90] = useState<QuarterTurn>(0);
+  const [fineRotateDeg, setFineRotateDeg] = useState<number>(0);
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [freeCrop, setFreeCrop] = useState<FreeCropRect>(DEFAULT_FREE_CROP);
+  const [customDragMode, setCustomDragMode] = useState<'crop' | 'pan'>('crop');
+
+  // View tab when output already exists
+  const [viewMode, setViewMode] = useState<'editor' | 'output'>('editor');
 
   const [addNameDateStrip, setAddNameDateStrip] = useState<boolean>(
     activePortal ? activePortal.photo.nameDateRequired : true
@@ -231,15 +425,89 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const editorCanvasRef = useRef<HTMLCanvasElement>(null);
   const previewUrlRef = useRef<string | null>(null);
   const sourceUrlRef = useRef<string | null>(null);
   const processRunRef = useRef(0);
+  const dragSessionRef = useRef<{
+    handle: DragHandle;
+    startClientX: number;
+    startClientY: number;
+    startPan: { x: number; y: number };
+    startCrop: FreeCropRect;
+  } | null>(null);
+
+  // Sync presetId if portal changes away from a portal with Left Thumb
+  useEffect(() => {
+    if (presetId === 'thumb' && !activePortal?.leftThumb) {
+      setPresetId('passport');
+    }
+  }, [activePortal, presetId]);
 
   useEffect(() => {
     if (activePortal) {
       setAddNameDateStrip(activePortal.photo.nameDateRequired);
     }
   }, [activePortal]);
+
+  // Keep Custom Mode default dimensions aligned when switching category in Custom Mode
+  useEffect(() => {
+    if (activePortal && presetId !== 'document') return;
+    if (presetId === 'passport') {
+      setCustomWidthText('413');
+      setCustomHeightText('531');
+      setCustomTargetKBText('42');
+    } else if (presetId === 'signature') {
+      setCustomWidthText('420');
+      setCustomHeightText('180');
+      setCustomTargetKBText('16');
+    } else if (presetId === 'thumb') {
+      setCustomWidthText('240');
+      setCustomHeightText('240');
+      setCustomTargetKBText('35');
+    } else {
+      if (editorImage) {
+        const { w: ew, h: eh } = getRotatedDimensions(
+          editorImage.naturalWidth || 1200,
+          editorImage.naturalHeight || 850,
+          rotate90
+        );
+        const targetW = Math.min(1200, ew);
+        setCustomWidthText(String(targetW));
+        setCustomHeightText(String(Math.max(100, Math.round((targetW * eh) / ew))));
+      } else {
+        setCustomWidthText('1200');
+        setCustomHeightText('850');
+      }
+      setCustomTargetKBText('185');
+    }
+  }, [activePortal, presetId]);
+
+  // Decode loaded image into HTMLImageElement for instant 60fps interactive framing
+  useEffect(() => {
+    if (!sourcePreviewUrl) {
+      setEditorImage(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) {
+        setEditorImage(img);
+        if (presetId === 'document') {
+          const nw = img.naturalWidth || 1200;
+          const nh = img.naturalHeight || 850;
+          const targetW = Math.min(1200, nw);
+          setCustomWidthText(String(targetW));
+          setCustomHeightText(String(Math.max(100, Math.round((targetW * nh) / nw))));
+        }
+      }
+    };
+    img.src = sourcePreviewUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [sourcePreviewUrl]);
 
   useEffect(() => {
     return () => {
@@ -248,6 +516,32 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
       if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current);
     };
   }, []);
+
+  const activePreset = examPresets.find((p) => p.id === presetId) ?? examPresets[0];
+  const isPresetLocked = Boolean(activePortal && presetId !== 'document');
+
+  const parsedCustomW = Number.parseInt(customWidthText, 10);
+  const parsedCustomH = Number.parseInt(customHeightText, 10);
+  const parsedCustomKB = Number.parseInt(customTargetKBText, 10);
+
+  const effectiveTargetW = isPresetLocked
+    ? activePreset.defaultW
+    : clamp(Number.isFinite(parsedCustomW) ? parsedCustomW : activePreset.defaultW, 40, 4000);
+  const effectiveTargetH = isPresetLocked
+    ? activePreset.defaultH
+    : clamp(Number.isFinite(parsedCustomH) ? parsedCustomH : activePreset.defaultH, 40, 4000);
+  const effectiveTargetKB = isPresetLocked
+    ? activePreset.targetKB
+    : clamp(Number.isFinite(parsedCustomKB) ? parsedCustomKB : activePreset.targetKB, 4, 2048);
+
+  const resetTransforms = () => {
+    setRotate90(0);
+    setFineRotateDeg(0);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFreeCrop(DEFAULT_FREE_CROP);
+    setViewMode('editor');
+  };
 
   const handleLoadFile = (file: File) => {
     setErrorMsg(null);
@@ -264,6 +558,13 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
     sourceUrlRef.current = sUrl;
     setSourcePreviewUrl(sUrl);
     setSourceFile(file);
+
+    setRotate90(0);
+    setFineRotateDeg(0);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFreeCrop(DEFAULT_FREE_CROP);
+    setViewMode('editor');
   };
 
   const loadSampleForPreset = async (targetPreset: ExamPresetId) => {
@@ -282,6 +583,316 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
     }
   };
 
+  const handlePortalDropdownChange = (nextId: string) => {
+    const normalized = nextId.trim() ? nextId : null;
+    if (onSelectPortal) {
+      onSelectPortal(normalized);
+    } else if (!normalized && onClearPortal) {
+      onClearPortal();
+    }
+    setViewMode('editor');
+  };
+
+  // Compute interactive stage geometry
+  const getStageSize = useCallback((): { w: number; h: number } => {
+    if (isPresetLocked) {
+      const ratio = effectiveTargetW / Math.max(1, effectiveTargetH);
+      if (ratio >= 1) {
+        const w = 520;
+        const h = Math.max(160, Math.round(w / ratio));
+        return { w, h };
+      }
+      const h = 480;
+      const w = Math.max(180, Math.round(h * ratio));
+      return { w, h };
+    }
+
+    const srcW = editorImage?.naturalWidth || 800;
+    const srcH = editorImage?.naturalHeight || 600;
+    const { w: effW, h: effH } = getRotatedDimensions(srcW, srcH, rotate90);
+    const ratio = effW / Math.max(1, effH);
+    if (ratio >= 1) {
+      const w = 580;
+      const h = Math.max(220, Math.round(w / ratio));
+      return { w, h };
+    }
+    const h = 480;
+    const w = Math.max(220, Math.round(h * ratio));
+    return { w, h };
+  }, [editorImage, effectiveTargetH, effectiveTargetW, isPresetLocked, rotate90]);
+
+  // Draw live interactive editor canvas
+  useEffect(() => {
+    const canvas = editorCanvasRef.current;
+    if (!canvas || !editorImage || viewMode !== 'editor') return;
+
+    const { w: stageW, h: stageH } = getStageSize();
+    if (canvas.width !== stageW || canvas.height !== stageH) {
+      canvas.width = stageW;
+      canvas.height = stageH;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const srcW = editorImage.naturalWidth || editorImage.width;
+    const srcH = editorImage.naturalHeight || editorImage.height;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, stageW, stageH);
+
+    if (isPresetLocked) {
+      const stripH =
+        presetId === 'passport' && addNameDateStrip ? Math.round(stageH * 0.165) : 0;
+      const photoAreaH = stageH - stripH;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, stageW, photoAreaH);
+      ctx.clip();
+      drawTransformedSource(ctx, editorImage, srcW, srcH, stageW, photoAreaH, {
+        fitMode: presetId === 'passport' ? 'cover' : 'contain-padded',
+        rotate90,
+        fineRotateDeg,
+        zoom,
+        panX: pan.x,
+        panY: pan.y,
+      });
+      ctx.restore();
+
+      if (presetId === 'passport' && addNameDateStrip) {
+        drawNameDateStrip(ctx, stageW, photoAreaH, stripH, candidateName, photoDate);
+      }
+
+      // Subtle official guide overlay
+      ctx.save();
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      if (presetId === 'passport') {
+        ctx.beginPath();
+        ctx.ellipse(
+          stageW / 2,
+          photoAreaH * 0.44,
+          stageW * 0.27,
+          photoAreaH * 0.34,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      } else {
+        const insetX = stageW * 0.06;
+        const insetY = stageH * 0.08;
+        ctx.strokeRect(insetX, insetY, stageW - insetX * 2, stageH - insetY * 2);
+      }
+      ctx.restore();
+    } else {
+      // Custom Mode: Draw transformed photo into full stage + Free Crop overlay
+      drawTransformedSource(ctx, editorImage, srcW, srcH, stageW, stageH, {
+        fitMode: 'contain',
+        rotate90,
+        fineRotateDeg,
+        zoom,
+        panX: pan.x,
+        panY: pan.y,
+      });
+
+      const cx = freeCrop.x * stageW;
+      const cy = freeCrop.y * stageH;
+      const cw = freeCrop.w * stageW;
+      const ch = freeCrop.h * stageH;
+
+      // Dim outside Free Crop area
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.beginPath();
+      ctx.rect(0, 0, stageW, stageH);
+      ctx.rect(cx, cy, cw, ch);
+      ctx.fill('evenodd');
+
+      // Crop border
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx, cy, cw, ch);
+
+      // Rule of thirds guides
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(cx + (cw * i) / 3, cy);
+        ctx.lineTo(cx + (cw * i) / 3, cy + ch);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + (ch * i) / 3);
+        ctx.lineTo(cx + cw, cy + (ch * i) / 3);
+        ctx.stroke();
+      }
+
+      // 4 draggable corner handles
+      const corners = [
+        [cx, cy],
+        [cx + cw, cy],
+        [cx, cy + ch],
+        [cx + cw, cy + ch],
+      ];
+      for (const [hx, hy] of corners) {
+        ctx.fillStyle = '#F59E0B';
+        ctx.strokeStyle = '#0B0F19';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }, [
+    addNameDateStrip,
+    candidateName,
+    editorImage,
+    fineRotateDeg,
+    freeCrop,
+    getStageSize,
+    isPresetLocked,
+    pan,
+    photoDate,
+    presetId,
+    rotate90,
+    viewMode,
+    zoom,
+  ]);
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = editorCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+
+    let handle: DragHandle = 'pan';
+
+    if (!isPresetLocked && customDragMode === 'crop') {
+      const threshX = 28 / Math.max(120, rect.width);
+      const threshY = 28 / Math.max(120, rect.height);
+      const corners: { id: DragHandle; x: number; y: number }[] = [
+        { id: 'nw', x: freeCrop.x, y: freeCrop.y },
+        { id: 'ne', x: freeCrop.x + freeCrop.w, y: freeCrop.y },
+        { id: 'sw', x: freeCrop.x, y: freeCrop.y + freeCrop.h },
+        { id: 'se', x: freeCrop.x + freeCrop.w, y: freeCrop.y + freeCrop.h },
+      ];
+      let bestDist = Infinity;
+      let matched: DragHandle | null = null;
+      for (const c of corners) {
+        const dx = Math.abs(nx - c.x);
+        const dy = Math.abs(ny - c.y);
+        if (dx <= threshX && dy <= threshY) {
+          const dist = Math.hypot(dx, dy);
+          if (dist < bestDist) {
+            bestDist = dist;
+            matched = c.id;
+          }
+        }
+      }
+
+      if (matched) {
+        handle = matched;
+      } else if (
+        nx >= freeCrop.x &&
+        nx <= freeCrop.x + freeCrop.w &&
+        ny >= freeCrop.y &&
+        ny <= freeCrop.y + freeCrop.h
+      ) {
+        handle = 'move';
+      } else {
+        handle = 'pan';
+      }
+    }
+
+    canvas.setPointerCapture(e.pointerId);
+    dragSessionRef.current = {
+      handle,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startPan: { ...pan },
+      startCrop: { ...freeCrop },
+    };
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const session = dragSessionRef.current;
+    const canvas = editorCanvasRef.current;
+    if (!session || !canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const dx = (e.clientX - session.startClientX) / Math.max(1, rect.width);
+    const dy = (e.clientY - session.startClientY) / Math.max(1, rect.height);
+
+    if (session.handle === 'pan') {
+      setPan({
+        x: clamp(session.startPan.x + dx, -0.85, 0.85),
+        y: clamp(session.startPan.y + dy, -0.85, 0.85),
+      });
+      return;
+    }
+
+    const sc = session.startCrop;
+    const minSize = 0.12;
+
+    if (session.handle === 'move') {
+      const nextX = clamp(sc.x + dx, 0, 1 - sc.w);
+      const nextY = clamp(sc.y + dy, 0, 1 - sc.h);
+      setFreeCrop({ ...sc, x: nextX, y: nextY });
+      return;
+    }
+
+    let left = sc.x;
+    let top = sc.y;
+    let right = sc.x + sc.w;
+    let bottom = sc.y + sc.h;
+
+    if (session.handle === 'nw' || session.handle === 'sw') {
+      left = clamp(sc.x + dx, 0, right - minSize);
+    }
+    if (session.handle === 'ne' || session.handle === 'se') {
+      right = clamp(sc.x + sc.w + dx, left + minSize, 1);
+    }
+    if (session.handle === 'nw' || session.handle === 'ne') {
+      top = clamp(sc.y + dy, 0, bottom - minSize);
+    }
+    if (session.handle === 'sw' || session.handle === 'se') {
+      bottom = clamp(sc.y + sc.h + dy, top + minSize, 1);
+    }
+
+    setFreeCrop({
+      x: left,
+      y: top,
+      w: right - left,
+      h: bottom - top,
+    });
+  };
+
+  const handleCanvasPointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (dragSessionRef.current) {
+      dragSessionRef.current = null;
+      try {
+        editorCanvasRef.current?.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore if already released
+      }
+    }
+  };
+
+  const handleMatchCropAspect = () => {
+    const { w: stageW, h: stageH } = getStageSize();
+    const cropPxW = Math.max(1, freeCrop.w * stageW);
+    const cropPxH = Math.max(1, freeCrop.h * stageH);
+    const w = effectiveTargetW;
+    setCustomHeightText(String(clamp(Math.round((w * cropPxH) / cropPxW), 40, 4000)));
+  };
+
   const processExamFile = async () => {
     if (!sourceFile) return;
 
@@ -294,9 +905,14 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
     await yieldFrame(16);
 
     const preset = examPresets.find((p) => p.id === presetId) ?? examPresets[0];
+    const targetW = effectiveTargetW;
+    const targetH = effectiveTargetH;
+    const targetKB = effectiveTargetKB;
+    const minKB = isPresetLocked ? preset.minKB : 0;
+    const maxKB = isPresetLocked ? preset.maxKB : targetKB;
 
     try {
-      setProgressState({ percent: 12, stage: 'Decoding image…' });
+      setProgressState({ percent: 15, stage: 'Decoding high-res image…' });
       await yieldFrame(16);
 
       const decoded = await decodeImageFast(sourceFile);
@@ -305,23 +921,8 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
       try {
         if (processRunRef.current !== runId) return;
 
-        setProgressState({ percent: 38, stage: 'Scaling & framing…' });
+        setProgressState({ percent: 40, stage: 'Applying crop, rotation & framing…' });
         await yieldFrame(16);
-
-        let targetW = preset.defaultW;
-        let targetH = preset.defaultH;
-
-        if (preset.id === 'document') {
-          const maxSide = 1200;
-          const ratio = decoded.width / decoded.height;
-          if (decoded.width >= decoded.height) {
-            targetW = Math.min(maxSide, decoded.width);
-            targetH = Math.round(targetW / ratio);
-          } else {
-            targetH = Math.min(maxSide, decoded.height);
-            targetW = Math.round(targetH * ratio);
-          }
-        }
 
         canvas = document.createElement('canvas');
         canvas.width = targetW;
@@ -334,120 +935,160 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
-        const srcRatio = decoded.width / decoded.height;
+        if (isPresetLocked) {
+          // Preset Mode: Locked aspect ratio + pan/zoom/rotate inside exact official dimensions
+          if (preset.id === 'passport') {
+            const stripHeight = addNameDateStrip ? Math.round(targetH * 0.165) : 0;
+            const photoAreaH = targetH - stripHeight;
 
-        if (preset.id === 'passport') {
-          const stripHeight = addNameDateStrip ? Math.round(targetH * 0.165) : 0;
-          const photoAreaH = targetH - stripHeight;
-          const dstRatio = targetW / photoAreaH;
-
-          let drawW = targetW;
-          let drawH = photoAreaH;
-          if (srcRatio > dstRatio) {
-            drawH = photoAreaH;
-            drawW = photoAreaH * srcRatio;
-          } else {
-            drawW = targetW;
-            drawH = targetW / srcRatio;
-          }
-          const dx = (targetW - drawW) / 2;
-          const dy = Math.min(0, (photoAreaH - drawH) * 0.25);
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, targetW, photoAreaH);
-          ctx.clip();
-          ctx.drawImage(
-            decoded.source,
-            0,
-            0,
-            decoded.width,
-            decoded.height,
-            dx,
-            dy,
-            drawW,
-            drawH
-          );
-          ctx.restore();
-
-          if (addNameDateStrip) {
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, photoAreaH, targetW, stripHeight);
-
-            ctx.strokeStyle = '#0F172A';
-            ctx.lineWidth = 2;
+            ctx.save();
             ctx.beginPath();
-            ctx.moveTo(0, photoAreaH);
-            ctx.lineTo(targetW, photoAreaH);
-            ctx.stroke();
+            ctx.rect(0, 0, targetW, photoAreaH);
+            ctx.clip();
+            drawTransformedSource(
+              ctx,
+              decoded.source,
+              decoded.width,
+              decoded.height,
+              targetW,
+              photoAreaH,
+              {
+                fitMode: 'cover',
+                rotate90,
+                fineRotateDeg,
+                zoom,
+                panX: pan.x,
+                panY: pan.y,
+              }
+            );
+            ctx.restore();
 
-            const cleanName = candidateName.trim().toUpperCase() || 'CANDIDATE NAME';
-            const cleanDate = photoDate.trim() || 'DD-MM-YYYY';
-
-            ctx.fillStyle = '#0F172A';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-
-            let fontSize = Math.round(stripHeight * 0.34);
-            ctx.font = `700 ${fontSize}px sans-serif`;
-            while (ctx.measureText(cleanName).width > targetW - 24 && fontSize > 11) {
-              fontSize -= 1;
-              ctx.font = `700 ${fontSize}px sans-serif`;
+            if (addNameDateStrip) {
+              drawNameDateStrip(ctx, targetW, photoAreaH, stripHeight, candidateName, photoDate);
             }
-
-            ctx.fillText(cleanName, targetW / 2, photoAreaH + stripHeight * 0.36);
-            ctx.font = `600 ${Math.max(11, Math.round(stripHeight * 0.28))}px monospace`;
-            ctx.fillText(`DOP: ${cleanDate}`, targetW / 2, photoAreaH + stripHeight * 0.72);
-          }
-        } else if (preset.id === 'signature') {
-          const pad = 16;
-          const innerW = targetW - pad * 2;
-          const innerH = targetH - pad * 2;
-          const innerRatio = innerW / innerH;
-          let drawW = innerW;
-          let drawH = innerH;
-          if (srcRatio > innerRatio) {
-            drawW = innerW;
-            drawH = innerW / srcRatio;
           } else {
-            drawH = innerH;
-            drawW = innerH * srcRatio;
-          }
-          const dx = (targetW - drawW) / 2;
-          const dy = (targetH - drawH) / 2;
-          ctx.drawImage(
-            decoded.source,
-            0,
-            0,
-            decoded.width,
-            decoded.height,
-            dx,
-            dy,
-            drawW,
-            drawH
-          );
-          if (paperFixStrength > 0) {
-            setProgressState({ percent: 55, stage: 'Cleaning white paper…' });
-            await yieldFrame(16);
-            applyWhitePaperFix(canvas, paperFixStrength);
+            // Signature or Left Thumb (official dimensions)
+            drawTransformedSource(
+              ctx,
+              decoded.source,
+              decoded.width,
+              decoded.height,
+              targetW,
+              targetH,
+              {
+                fitMode: 'contain-padded',
+                rotate90,
+                fineRotateDeg,
+                zoom,
+                panX: pan.x,
+                panY: pan.y,
+              }
+            );
+
+            if (paperFixStrength > 0) {
+              setProgressState({ percent: 58, stage: 'Cleaning white paper…' });
+              await yieldFrame(16);
+              applyWhitePaperFix(canvas, paperFixStrength);
+            }
           }
         } else {
-          ctx.drawImage(
-            decoded.source,
-            0,
-            0,
+          // Custom Mode: Render high-res stage matching the editor stage, slice Free Crop, then scale into targetW x targetH
+          const { w: effW, h: effH } = getRotatedDimensions(
             decoded.width,
             decoded.height,
-            0,
-            0,
-            targetW,
-            targetH
+            rotate90
           );
-          if (paperFixStrength > 0) {
-            setProgressState({ percent: 55, stage: 'Enhancing document contrast…' });
-            await yieldFrame(16);
-            applyWhitePaperFix(canvas, paperFixStrength);
+          const effRatio = effW / Math.max(1, effH);
+          const hiMax = Math.max(1800, targetW * 2, targetH * 2);
+          const stageW = effRatio >= 1 ? hiMax : Math.max(200, Math.round(hiMax * effRatio));
+          const stageH = effRatio >= 1 ? Math.max(200, Math.round(hiMax / effRatio)) : hiMax;
+
+          const stageCanvas = document.createElement('canvas');
+          stageCanvas.width = stageW;
+          stageCanvas.height = stageH;
+          const sctx = stageCanvas.getContext('2d');
+          if (!sctx) throw new Error('Stage canvas context unavailable.');
+          sctx.fillStyle = '#FFFFFF';
+          sctx.fillRect(0, 0, stageW, stageH);
+
+          drawTransformedSource(
+            sctx,
+            decoded.source,
+            decoded.width,
+            decoded.height,
+            stageW,
+            stageH,
+            {
+              fitMode: 'contain',
+              rotate90,
+              fineRotateDeg,
+              zoom,
+              panX: pan.x,
+              panY: pan.y,
+            }
+          );
+
+          const sx = Math.max(0, Math.round(freeCrop.x * stageW));
+          const sy = Math.max(0, Math.round(freeCrop.y * stageH));
+          const sw = Math.max(10, Math.min(stageW - sx, Math.round(freeCrop.w * stageW)));
+          const sh = Math.max(10, Math.min(stageH - sy, Math.round(freeCrop.h * stageH)));
+          const cropRatio = sw / sh;
+
+          if (preset.id === 'passport') {
+            const stripHeight = addNameDateStrip ? Math.round(targetH * 0.165) : 0;
+            const photoAreaH = targetH - stripHeight;
+            const dstRatio = targetW / photoAreaH;
+
+            let drawW = targetW;
+            let drawH = photoAreaH;
+            if (cropRatio > dstRatio) {
+              drawH = photoAreaH;
+              drawW = photoAreaH * cropRatio;
+            } else {
+              drawW = targetW;
+              drawH = targetW / cropRatio;
+            }
+            const dx = (targetW - drawW) / 2;
+            const dy = (photoAreaH - drawH) / 2;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, targetW, photoAreaH);
+            ctx.clip();
+            ctx.drawImage(stageCanvas, sx, sy, sw, sh, dx, dy, drawW, drawH);
+            ctx.restore();
+
+            if (addNameDateStrip) {
+              drawNameDateStrip(ctx, targetW, photoAreaH, stripHeight, candidateName, photoDate);
+            }
+          } else {
+            const pad = preset.id === 'signature' ? Math.min(16, Math.round(targetW * 0.04)) : 0;
+            const innerW = Math.max(10, targetW - pad * 2);
+            const innerH = Math.max(10, targetH - pad * 2);
+            const innerRatio = innerW / innerH;
+
+            let drawW = innerW;
+            let drawH = innerH;
+            if (cropRatio > innerRatio) {
+              drawW = innerW;
+              drawH = innerW / cropRatio;
+            } else {
+              drawH = innerH;
+              drawW = innerH * cropRatio;
+            }
+            const dx = (targetW - drawW) / 2;
+            const dy = (targetH - drawH) / 2;
+            ctx.drawImage(stageCanvas, sx, sy, sw, sh, dx, dy, drawW, drawH);
+
+            if (paperFixStrength > 0) {
+              setProgressState({ percent: 58, stage: 'Cleaning white paper…' });
+              await yieldFrame(16);
+              applyWhitePaperFix(canvas, paperFixStrength);
+            }
           }
+
+          stageCanvas.width = 0;
+          stageCanvas.height = 0;
         }
       } finally {
         decoded.release();
@@ -456,41 +1097,34 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
       if (processRunRef.current !== runId) return;
 
       setProgressState({
-        percent: 76,
-        stage: `Optimizing to ${preset.rangeLabel}…`,
+        percent: 78,
+        stage: isPresetLocked
+          ? `Optimizing to ${preset.rangeLabel}…`
+          : `Encoding ${targetW}×${targetH} px to ~${targetKB} KB…`,
       });
       await yieldFrame(16);
 
       let result = await compressCanvasToTargetKB(
         canvas,
         'image/jpeg',
-        preset.targetKB,
-        preset.minKB
+        targetKB,
+        minKB
       );
 
-      if (preset.minKB > 0 && result.blob.size < preset.minKB * 1024) {
+      // If output is under minKB (common for small official pixel specs like 140x60 or 138x177),
+      // try high quality first and then pad with valid JPEG COM metadata segments so exact
+      // official pixel dimensions are never altered.
+      if (minKB > 0 && result.blob.size < minKB * 1024) {
         const highQ = await canvasToBlob(canvas, 'image/jpeg', 0.99);
-        if (highQ.size >= preset.minKB * 1024 && highQ.size <= preset.maxKB * 1024) {
+        if (highQ.size >= minKB * 1024 && highQ.size <= maxKB * 1024) {
           result = { ...result, blob: highQ, qualityUsed: 0.99 };
-        } else if (highQ.size < preset.minKB * 1024) {
-          const upCanvas = document.createElement('canvas');
-          upCanvas.width = Math.round(canvas.width * 1.35);
-          upCanvas.height = Math.round(canvas.height * 1.35);
-          const uctx = upCanvas.getContext('2d')!;
-          uctx.imageSmoothingEnabled = true;
-          uctx.imageSmoothingQuality = 'high';
-          uctx.drawImage(canvas, 0, 0, upCanvas.width, upCanvas.height);
-          const upRes = await compressCanvasToTargetKB(
-            upCanvas,
-            'image/jpeg',
-            preset.maxKB - 2,
-            preset.minKB
+        } else if (highQ.size < minKB * 1024) {
+          const desiredBytes = Math.min(
+            maxKB * 1024 - 256,
+            Math.max(minKB * 1024 + 512, targetKB * 1024)
           );
-          upCanvas.width = 0;
-          upCanvas.height = 0;
-          if (upRes.blob.size > result.blob.size && upRes.blob.size <= preset.maxKB * 1024) {
-            result = upRes;
-          }
+          const padded = await padJpegToMinBytes(highQ, desiredBytes);
+          result = { ...result, blob: padded, qualityUsed: 0.99 };
         }
       }
 
@@ -509,6 +1143,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
       setPreviewUrl(nextUrl);
       setOutputBlob(result.blob);
       setOutDims({ w: result.width, h: result.height });
+      setViewMode('output');
       setJustCompletedMs(Math.round(performance.now() - startTime));
 
       const base = sourceFile ? stripExtension(sourceFile.name) : 'exam-upload';
@@ -522,12 +1157,13 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
     }
   };
 
-  const activePreset = examPresets.find((p) => p.id === presetId) ?? examPresets[0];
   const outputKB = outputBlob ? outputBlob.size / 1024 : 0;
   const isInPortalRange =
     outputBlob !== null &&
-    outputKB <= activePreset.maxKB &&
-    (activePreset.minKB === 0 || outputKB >= activePreset.minKB);
+    (isPresetLocked
+      ? outputKB <= activePreset.maxKB &&
+        (activePreset.minKB === 0 || outputKB >= activePreset.minKB)
+      : outputKB <= effectiveTargetKB + 5);
 
   const handleDownload = () => {
     if (!outputBlob) return;
@@ -560,46 +1196,68 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
         }}
       />
 
-      {/* Loaded Portal Preset Strip (when launched from /exam-presets) */}
-      {activePortal && (
-        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-            <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
-            <div className="min-w-0 text-xs sm:text-sm">
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {t.examKit.loadedPreset}: {activePortal.name}
-              </span>
-              <span className="text-slate-600 dark:text-slate-300 ml-2 font-mono text-[11px] sm:text-xs">
-                {activePreset.defaultW}×{activePreset.defaultH || 'auto'} px · {activePreset.rangeLabel}
-              </span>
-            </div>
-          </div>
+      {/* Portal Preset Selector Bar */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
-            {onOpenPresets && (
-              <button
-                type="button"
-                onClick={onOpenPresets}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-white/80 dark:bg-[#131A2A] text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 whitespace-nowrap"
-              >
-                {t.examKit.switchPortal}
-              </button>
-            )}
-            {onClearPortal && (
-              <button
-                type="button"
-                onClick={onClearPortal}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#131A2A] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>{t.examKit.resetDefault}</span>
-              </button>
-            )}
+            <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <label
+              htmlFor="exam-portal-select"
+              className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white whitespace-nowrap"
+            >
+              Exam Portal Mode:
+            </label>
           </div>
+          <select
+            id="exam-portal-select"
+            value={activePortal?.id ?? ''}
+            onChange={(e) => handlePortalDropdownChange(e.target.value)}
+            className="w-full sm:max-w-md min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+          >
+            <option value="">Custom / Manual Mode (Free Crop &amp; Custom Size)</option>
+            {INDIAN_EXAM_PRESETS.map((portal) => (
+              <option key={portal.id} value={portal.id}>
+                {portal.name} — Photo {portal.photo.widthPx}×{portal.photo.heightPx} ({portal.photo.kbRangeLabel})
+              </option>
+            ))}
+          </select>
         </div>
-      )}
 
-      {/* One-Tap Portal Presets */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {activePortal && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/12 border border-amber-500/30 rounded-lg px-2.5 py-1">
+              <Lock className="w-3 h-3" />
+              <span>Official Specs Locked</span>
+            </span>
+          )}
+          {onOpenPresets && (
+            <button
+              type="button"
+              onClick={onOpenPresets}
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 whitespace-nowrap"
+            >
+              {activePortal ? t.examKit.switchPortal : 'Browse All 13 Presets'}
+            </button>
+          )}
+          {activePortal && (
+            <button
+              type="button"
+              onClick={() => handlePortalDropdownChange('')}
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{t.examKit.resetDefault}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Category Cards (Photo, Signature, optional Left Thumb, PAN/Aadhaar/Doc) */}
+      <div
+        className={`grid grid-cols-1 gap-3 ${
+          examPresets.length === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+        }`}
+      >
         {examPresets.map((preset) => {
           const active = preset.id === presetId;
           const Icon =
@@ -607,12 +1265,17 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
               ? UserSquare2
               : preset.id === 'signature'
               ? PenTool
+              : preset.id === 'thumb'
+              ? Fingerprint
               : FileCheck2;
           return (
             <button
               key={preset.id}
               type="button"
-              onClick={() => setPresetId(preset.id)}
+              onClick={() => {
+                setPresetId(preset.id);
+                setViewMode('editor');
+              }}
               className={`min-h-[72px] rounded-2xl p-4 border text-left transition-all active:scale-95 ${
                 active
                   ? 'border-amber-500 bg-amber-500/12 dark:bg-amber-500/15'
@@ -623,7 +1286,9 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      active ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
+                      active
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-slate-500 dark:text-slate-400'
                     }`}
                   />
                   <span className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
@@ -685,10 +1350,176 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Options Column */}
+            {/* Options & Framing Column */}
             <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
+              {/* Dimensions & Target KB Controls */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-500" />
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                      Output Size &amp; Target KB
+                    </span>
+                  </div>
+                  {isPresetLocked ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      <Lock className="w-3 h-3" />
+                      <span>Locked by {activePortal?.name.split(' ')[0]}</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleMatchCropAspect}
+                      className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                    >
+                      Match Crop Ratio
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label
+                      htmlFor="exam-width"
+                      className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                    >
+                      Width (px)
+                    </label>
+                    <input
+                      id="exam-width"
+                      type="number"
+                      min={40}
+                      max={4000}
+                      disabled={isPresetLocked}
+                      value={isPresetLocked ? effectiveTargetW : customWidthText}
+                      onChange={(e) => setCustomWidthText(e.target.value)}
+                      onBlur={() => {
+                        if (!isPresetLocked) setCustomWidthText(String(effectiveTargetW));
+                      }}
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-2.5 py-1.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="exam-height"
+                      className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                    >
+                      Height (px)
+                    </label>
+                    <input
+                      id="exam-height"
+                      type="number"
+                      min={40}
+                      max={4000}
+                      disabled={isPresetLocked}
+                      value={isPresetLocked ? effectiveTargetH : customHeightText}
+                      onChange={(e) => setCustomHeightText(e.target.value)}
+                      onBlur={() => {
+                        if (!isPresetLocked) setCustomHeightText(String(effectiveTargetH));
+                      }}
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-2.5 py-1.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="exam-kb"
+                      className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                    >
+                      Target (KB)
+                    </label>
+                    <input
+                      id="exam-kb"
+                      type="number"
+                      min={4}
+                      max={2048}
+                      disabled={isPresetLocked}
+                      value={isPresetLocked ? effectiveTargetKB : customTargetKBText}
+                      onChange={(e) => setCustomTargetKBText(e.target.value)}
+                      onBlur={() => {
+                        if (!isPresetLocked) setCustomTargetKBText(String(effectiveTargetKB));
+                      }}
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-2.5 py-1.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Rotate, Fine Straighten & Zoom Controls */}
+              <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                    Crop, Pan &amp; Rotate
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRotate90((r) => (((r + 90) % 360) as QuarterTurn));
+                        setViewMode('editor');
+                      }}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:border-amber-500/60 inline-flex items-center gap-1.5 active:scale-95 transition-all"
+                    >
+                      <RotateCw className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Rotate 90°</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetTransforms}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white active:scale-95 transition-all"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-slate-600 dark:text-slate-400 inline-flex items-center gap-1">
+                      <ZoomIn className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Zoom</span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                      {zoom.toFixed(2)}×
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={3}
+                    step={0.05}
+                    value={zoom}
+                    onChange={(e) => {
+                      setZoom(Number(e.target.value));
+                      setViewMode('editor');
+                    }}
+                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-slate-600 dark:text-slate-400">Fine Straighten</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                      {fineRotateDeg > 0 ? `+${fineRotateDeg}°` : `${fineRotateDeg}°`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={0.5}
+                    value={fineRotateDeg}
+                    onChange={(e) => {
+                      setFineRotateDeg(Number(e.target.value));
+                      setViewMode('editor');
+                    }}
+                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                  />
+                </div>
+              </div>
+
               {presetId === 'passport' && (
-                <div className="space-y-3.5">
+                <div className="space-y-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -702,7 +1533,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                       type="button"
                       role="switch"
                       aria-checked={addNameDateStrip}
-                      onClick={() => setAddNameDateStrip((v) => !v)}
+                      onClick={() => {
+                        setAddNameDateStrip((v) => !v);
+                        setViewMode('editor');
+                      }}
                       className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
                         addNameDateStrip ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
                       }`}
@@ -729,7 +1563,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                           type="text"
                           maxLength={32}
                           value={candidateName}
-                          onChange={(e) => setCandidateName(e.target.value)}
+                          onChange={(e) => {
+                            setCandidateName(e.target.value);
+                            setViewMode('editor');
+                          }}
                           placeholder="e.g. AARAV SHARMA"
                           className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
@@ -746,7 +1583,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                           type="text"
                           maxLength={20}
                           value={photoDate}
-                          onChange={(e) => setPhotoDate(e.target.value)}
+                          onChange={(e) => {
+                            setPhotoDate(e.target.value);
+                            setViewMode('editor');
+                          }}
                           placeholder="DD-MM-YYYY"
                           className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
@@ -757,7 +1597,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
               )}
 
               {presetId !== 'passport' && (
-                <div className="space-y-3">
+                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                   <div className="flex items-center justify-between">
                     <div>
                       <label
@@ -831,14 +1671,16 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
               </div>
             </div>
 
-            {/* Preview Column */}
+            {/* Interactive Crop / Framing & Output Preview Column */}
             <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {justCompletedMs !== null && !isProcessing ? (
+                {viewMode === 'output' && justCompletedMs !== null && !isProcessing ? (
                   <CompletionBadge
                     title={
                       isInPortalRange
-                        ? `Portal Compliant (${activePreset.rangeLabel})`
+                        ? isPresetLocked
+                          ? `Portal Compliant (${activePreset.rangeLabel})`
+                          : `Ready (~${effectiveTargetKB} KB)`
                         : `Ready (${activePreset.rangeLabel} target)`
                     }
                     subtitle={`Processed in ${(justCompletedMs / 1000).toFixed(2)}s`}
@@ -847,27 +1689,108 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                   <div className="flex items-center gap-2">
                     <CheckCircle2
                       className={`w-4 h-4 shrink-0 ${
-                        outputBlob ? 'text-emerald-500' : 'text-amber-500'
+                        outputBlob && viewMode === 'output' ? 'text-emerald-500' : 'text-amber-500'
                       }`}
                     />
                     <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                      {outputBlob ? activePreset.label : `Original Preview · ${sourceFile.name}`}
+                      {viewMode === 'output' && outputBlob
+                        ? `${activePreset.label} Output`
+                        : isPresetLocked
+                        ? `Locked Frame (${effectiveTargetW}×${effectiveTargetH}) · Drag to Position`
+                        : 'Free Crop & Framing · Drag Corners or Pan'}
                     </span>
                   </div>
                 )}
+
                 <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                  {outputBlob
+                  {viewMode === 'output' && outputBlob
                     ? `${formatBytes(outputBlob.size)} · ${outDims.w} × ${outDims.h} px`
-                    : `${formatBytes(sourceFile.size)} · Pending`}
+                    : `${effectiveTargetW} × ${effectiveTargetH} px · ${
+                        isPresetLocked ? activePreset.rangeLabel : `~${effectiveTargetKB} KB`
+                      }`}
                 </span>
               </div>
 
-              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center min-h-[280px]">
-                {(previewUrl || sourcePreviewUrl) && (
+              {/* Editor vs Output Mode Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {outputBlob ? (
+                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('editor')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                        viewMode === 'editor'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Adjust Crop &amp; Frame
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('output')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                        viewMode === 'output'
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Final JPG Output
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isPresetLocked
+                      ? 'Drag photo inside the locked frame to center your face or signature.'
+                      : 'Drag corner handles for free crop, or switch to Pan Photo to reposition.'}
+                  </span>
+                )}
+
+                {viewMode === 'editor' && !isPresetLocked && (
+                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setCustomDragMode('crop')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                        customDragMode === 'crop'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Crop className="w-3 h-3" />
+                      <span>Crop Box</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomDragMode('pan')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                        customDragMode === 'pan'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Move className="w-3 h-3" />
+                      <span>Pan Photo</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-3 sm:p-4 flex items-center justify-center min-h-[300px]">
+                {viewMode === 'output' && previewUrl ? (
                   <img
-                    src={previewUrl ?? sourcePreviewUrl ?? undefined}
-                    alt={`${activePreset.label} preview`}
-                    className="max-h-[380px] w-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60"
+                    src={previewUrl}
+                    alt={`${activePreset.label} output`}
+                    className="max-h-[400px] w-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60"
+                  />
+                ) : (
+                  <canvas
+                    ref={editorCanvasRef}
+                    onPointerDown={handleCanvasPointerDown}
+                    onPointerMove={handleCanvasPointerMove}
+                    onPointerUp={handleCanvasPointerEnd}
+                    onPointerCancel={handleCanvasPointerEnd}
+                    className="max-h-[400px] max-w-full w-auto h-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60 touch-none cursor-grab active:cursor-grabbing select-none"
                   />
                 )}
               </div>

@@ -51,9 +51,8 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
 
   // Sequential settings
   const [baseName, setBaseName] = useState('Doc');
-  const [separator, setSeparator] = useState<'_' | '-' | ''>('_');
-  const [startNumber, setStartNumber] = useState(1);
-  const [padDigits, setPadDigits] = useState<2 | 3>(2);
+  const [separator, setSeparator] = useState<string>('');
+  const [startNumberText, setStartNumberText] = useState<string>('1');
 
   // Prefix / Suffix settings
   const [prefix, setPrefix] = useState('SSC_');
@@ -119,6 +118,11 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
 
   const renamedPreview = useMemo(() => {
     const usedNames = new Set<string>();
+    const cleanStart = startNumberText.replace(/\D/g, '');
+    const startVal = cleanStart.length > 0 ? parseInt(cleanStart, 10) : 1;
+    const padLen = cleanStart.length > 1 && cleanStart.startsWith('0') ? cleanStart.length : 0;
+    const safeSep = separator.replace(/[\\/:*?"<>|]/g, '');
+
     return files.map((entry, idx) => {
       const origName = entry.file.name;
       const ext = extractExtension(origName);
@@ -127,9 +131,9 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
       let nextStem = '';
       if (patternMode === 'sequential') {
         const cleanBase = sanitizeStem(baseName) || 'Doc';
-        const num = Math.max(0, startNumber) + idx;
-        const padded = String(num).padStart(padDigits, '0');
-        nextStem = `${cleanBase}${separator}${padded}`;
+        const num = Math.max(0, startVal) + idx;
+        const formattedNum = padLen > 0 ? String(num).padStart(padLen, '0') : String(num);
+        nextStem = `${cleanBase}${safeSep}${formattedNum}`;
       } else {
         const cleanPrefix = sanitizeStem(prefix);
         const cleanSuffix = sanitizeStem(suffix);
@@ -162,7 +166,7 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
         newName: candidate,
       };
     });
-  }, [files, patternMode, baseName, separator, startNumber, padDigits, prefix, suffix, replaceSpaces, lowercaseNames]);
+  }, [files, patternMode, baseName, separator, startNumberText, prefix, suffix, replaceSpaces, lowercaseNames]);
 
   const handlePackageZip = async () => {
     if (renamedPreview.length === 0) return;
@@ -186,8 +190,9 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
           detail: `${i + 1}/${renamedPreview.length}`,
         });
         await yieldFrame(10);
+        // Package raw file bytes directly so 100% of original EXIF, timestamps & GPS metadata stay untouched
         const buffer = await item.file.arrayBuffer();
-        zip.file(item.newName, buffer);
+        zip.file(item.newName, buffer, { binary: true });
       }
 
       setProgressState({
@@ -355,16 +360,15 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
                     >
                       {t.bulkRenamer.separator}
                     </label>
-                    <select
+                    <input
                       id="renamer-sep"
+                      type="text"
+                      maxLength={12}
                       value={separator}
-                      onChange={(e) => setSeparator(e.target.value as '_' | '-' | '')}
-                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    >
-                      <option value="_">Underscore (_)</option>
-                      <option value="-">Hyphen (-)</option>
-                      <option value="">None</option>
-                    </select>
+                      onChange={(e) => setSeparator(e.target.value.replace(/[\\/:*?"<>|]/g, ''))}
+                      placeholder="None (e.g. -, _, .)"
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
                   </div>
                   <div>
                     <label
@@ -375,34 +379,20 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
                     </label>
                     <input
                       id="renamer-start"
-                      type="number"
-                      min={0}
-                      max={9999}
-                      value={startNumber}
-                      onChange={(e) => setStartNumber(Math.max(0, Number(e.target.value) || 0))}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={startNumberText}
+                      onChange={(e) => setStartNumberText(e.target.value.replace(/\D/g, ''))}
+                      onBlur={() => {
+                        if (startNumberText.trim() === '') setStartNumberText('1');
+                      }}
+                      placeholder="1 or 01"
                       className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                  </div>
-                  <div className="col-span-2">
-                    <span className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                      {t.bulkRenamer.digits}
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                      e.g. 1 → 1, 2 · 01 → 01, 02
                     </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      {([2, 3] as const).map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() => setPadDigits(d)}
-                          className={`min-h-[38px] rounded-xl border font-mono text-xs font-semibold transition-colors ${
-                            padDigits === d
-                              ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          {d === 2 ? '01, 02, 03' : '001, 002, 003'}
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 </div>
               ) : (
@@ -602,6 +592,9 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
                   </div>
                 ))}
               </div>
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                100% lossless byte packaging — original EXIF, camera tags &amp; GPS coordinates remain untouched.
+              </p>
             </div>
           </div>
         </div>

@@ -14,7 +14,7 @@ export interface RecentFileEntry {
 const DB_NAME = 'pixelvault_recent_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'recent_files';
-const MAX_RECENT_FILES = 5;
+export const MAX_RECENT_FILES = 10;
 export const RECENT_VAULT_EVENT = 'pixelvault-recent-updated';
 
 function openVaultDb(): Promise<IDBDatabase> {

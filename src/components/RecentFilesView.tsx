@@ -13,7 +13,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useRecentVault } from '../context/RecentVaultContext';
 import { downloadBlob, formatBytes } from '../utils/fileUtils';
-import { RecentFileEntry } from '../utils/recentVault';
+import { MAX_RECENT_FILES, RecentFileEntry } from '../utils/recentVault';
 
 const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -220,10 +220,14 @@ export const RecentFilesView: React.FC<{ onBrowseTools: () => void }> = ({ onBro
             </p>
           </div>
           <span className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
-            {count}/5 {t.recentPage.itemCount}
+            {count}/{MAX_RECENT_FILES} {t.recentPage.itemCount}
           </span>
         </div>
       </section>
+
+      <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs sm:text-sm font-medium text-emerald-800 dark:text-emerald-200">
+        🔒 Stored 100% locally in your browser (last 10 files). Nothing is ever uploaded to any server.
+      </div>
 
       <RecentVaultList onBrowseTools={onBrowseTools} />
     </div>
@@ -260,12 +264,9 @@ export const RecentFilesDrawer: React.FC<{ onBrowseTools: () => void }> = ({ onB
                   <Clock className="w-4 h-4 text-emerald-500 shrink-0" />
                   <span>{t.recentPage.drawerTitle}</span>
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    ({count}/5)
+                    ({count}/{MAX_RECENT_FILES})
                   </span>
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {t.recentPage.privacyBadge}
-                </p>
               </div>
               <button
                 type="button"
@@ -275,6 +276,10 @@ export const RecentFilesDrawer: React.FC<{ onBrowseTools: () => void }> = ({ onB
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 leading-relaxed">
+              🔒 Stored 100% locally in your browser (last 10 files). Nothing is ever uploaded to any server.
             </div>
 
             <RecentVaultList
