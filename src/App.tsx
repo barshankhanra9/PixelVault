@@ -1,19 +1,25 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { Heart, Loader2, Lock, ShieldCheck, X } from 'lucide-react';
+import { Loader2, Lock, Share2, ShieldCheck } from 'lucide-react';
 import { BottomNav } from './components/BottomNav';
 import { Header } from './components/Header';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrivacyAboutView } from './components/PrivacyAboutView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { ShareModal } from './components/ShareModal';
 import { ToolCard } from './components/ToolCard';
-import { NavTab, TOOLS_CATALOG, ToolId } from './types/tools';
+import { ShareProvider, useShare } from './context/ShareContext';
+import { NavTab, TOOLS_CATALOG, ToolId, getToolById, getToolByPath } from './types/tools';
+import { applyRouteSeo } from './utils/seo';
 
 const SmartCompressorTool = lazy(() => import('./tools/SmartCompressorTool'));
 const ExamKitTool = lazy(() => import('./tools/ExamKitTool'));
 const ImagesToPdfTool = lazy(() => import('./tools/ImagesToPdfTool'));
 const MergeSplitPdfTool = lazy(() => import('./tools/MergeSplitPdfTool'));
+const PdfCompressorTool = lazy(() => import('./tools/PdfCompressorTool'));
+const PdfToImagesTool = lazy(() => import('./tools/PdfToImagesTool'));
 const SocialCropperTool = lazy(() => import('./tools/SocialCropperTool'));
+const WatermarkPrivacyTool = lazy(() => import('./tools/WatermarkPrivacyTool'));
 
 function ToolLoadingFallback() {
   return (
@@ -28,7 +34,27 @@ function ToolLoadingFallback() {
 
 const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
 
-export default function App() {
+function resolveRouteState(pathname: string): { tab: NavTab; tool: ToolId | null } {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const matchedTool = getToolByPath(clean);
+  if (matchedTool) {
+    const tab: NavTab =
+      matchedTool.id === 'exam-kit'
+        ? 'exam'
+        : matchedTool.tab === 'pdf'
+        ? 'pdf'
+        : 'all';
+    return { tab, tool: matchedTool.id };
+  }
+  if (clean === '/privacy') {
+    return { tab: 'privacy', tool: null };
+  }
+  return { tab: 'all', tool: null };
+}
+
+function PixelVaultShell() {
+  const { openShareForTool } = useShare();
+
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
     try {
@@ -38,9 +64,37 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<NavTab>('all');
-  const [activeTool, setActiveTool] = useState<ToolId | null>(null);
-  const [showSupportModal, setShowSupportModal] = useState(false);
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? resolveRouteState(window.location.pathname)
+      : { tab: 'all' as NavTab, tool: null as ToolId | null };
+
+  const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
+  const [activeTool, setActiveTool] = useState<ToolId | null>(initialRoute.tool);
+
+  const syncSeoForState = useCallback((tool: ToolId | null, tab: NavTab) => {
+    if (tool) {
+      applyRouteSeo(getToolById(tool).path);
+    } else if (tab === 'privacy') {
+      applyRouteSeo('/privacy');
+    } else {
+      applyRouteSeo('/');
+    }
+  }, []);
+
+  useEffect(() => {
+    syncSeoForState(activeTool, activeTab);
+  }, [activeTool, activeTab, syncSeoForState]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = resolveRouteState(window.location.pathname);
+      setActiveTab(next.tab);
+      setActiveTool(next.tool);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -59,6 +113,12 @@ export default function App() {
     }
   }, [theme]);
 
+  const pushPath = (targetPath: string) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  };
+
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
@@ -67,20 +127,28 @@ export default function App() {
     setActiveTab(tab);
     if (tab === 'exam') {
       setActiveTool('exam-kit');
+      pushPath(getToolById('exam-kit').path);
+    } else if (tab === 'privacy') {
+      setActiveTool(null);
+      pushPath('/privacy');
     } else {
       setActiveTool(null);
+      pushPath('/');
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenTool = (id: ToolId) => {
+    const meta = getToolById(id);
     setActiveTool(id);
     if (id === 'exam-kit') {
       setActiveTab('exam');
-    } else if (id === 'images-to-pdf' || id === 'merge-split-pdf') {
+    } else if (meta.tab === 'pdf') {
       setActiveTab('pdf');
     } else {
       setActiveTab('all');
     }
+    pushPath(meta.path);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -89,6 +157,8 @@ export default function App() {
     if (activeTab === 'exam') {
       setActiveTab('all');
     }
+    pushPath('/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const visibleTools =
@@ -109,7 +179,9 @@ export default function App() {
           onGoHome={() => {
             setActiveTool(null);
             setActiveTab('all');
+            pushPath('/');
           }}
+          onShareApp={() => openShareForTool(activeTool)}
         />
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-12">
@@ -123,11 +195,28 @@ export default function App() {
                 transition={{ duration: 0.18, ease: TRANSITION_EASE }}
               >
                 <Suspense fallback={<ToolLoadingFallback />}>
-                  {activeTool === 'compressor' && <SmartCompressorTool onBack={handleBackFromTool} />}
+                  {activeTool === 'compressor' && (
+                    <SmartCompressorTool onBack={handleBackFromTool} />
+                  )}
                   {activeTool === 'exam-kit' && <ExamKitTool onBack={handleBackFromTool} />}
-                  {activeTool === 'images-to-pdf' && <ImagesToPdfTool onBack={handleBackFromTool} />}
-                  {activeTool === 'merge-split-pdf' && <MergeSplitPdfTool onBack={handleBackFromTool} />}
-                  {activeTool === 'social-cropper' && <SocialCropperTool onBack={handleBackFromTool} />}
+                  {activeTool === 'images-to-pdf' && (
+                    <ImagesToPdfTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'merge-split-pdf' && (
+                    <MergeSplitPdfTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'pdf-compressor' && (
+                    <PdfCompressorTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'pdf-to-images' && (
+                    <PdfToImagesTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'social-cropper' && (
+                    <SocialCropperTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'watermark-privacy' && (
+                    <WatermarkPrivacyTool onBack={handleBackFromTool} />
+                  )}
                 </Suspense>
               </motion.div>
             ) : activeTab === 'privacy' ? (
@@ -159,8 +248,8 @@ export default function App() {
                     </h1>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
                       {activeTab === 'pdf'
-                        ? 'Build size-capped PDFs from images, merge documents, or extract pages locally.'
-                        : 'Compress to exact KB, format Indian exam photos & signatures, and edit PDFs with zero uploads.'}
+                        ? 'Compress oversized PDFs, convert PDF pages to JPG/PNG, merge documents, or build size-capped PDFs locally.'
+                        : 'Compress to exact KB, format Indian exam photos & signatures, edit or compress PDFs, and strip EXIF metadata with zero uploads.'}
                     </p>
                   </div>
                   <div className="sm:hidden">
@@ -182,6 +271,9 @@ export default function App() {
                         key={tool.id}
                         tool={tool}
                         featured={activeTab === 'all' && index === 0}
+                        fullWidthMobile={
+                          activeTab === 'all' && index === visibleTools.length - 1
+                        }
                         onOpen={handleOpenTool}
                       />
                     ))}
@@ -196,13 +288,18 @@ export default function App() {
                       Files never leave your browser memory. Queued sequentially for smooth performance on budget phones.
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('privacy')}
+                  <a
+                    href="/privacy"
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        e.preventDefault();
+                        handleSelectTab('privacy');
+                      }
+                    }}
                     className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap self-start sm:self-center active:scale-95 transition-transform"
                   >
                     How privacy works →
-                  </button>
+                  </a>
                 </section>
               </motion.div>
             )}
@@ -218,69 +315,27 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setShowSupportModal(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors py-1 active:scale-95"
+              onClick={() => openShareForTool(activeTool)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors active:scale-95"
             >
-              <Heart className="w-3.5 h-3.5 text-rose-500" />
-              <span>Support PixelVault</span>
+              <Share2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>{activeTool ? 'Share This Tool' : 'Share App'}</span>
             </button>
           </div>
         </footer>
 
         <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
         <OfflineIndicator />
-
-        {/* Support PixelVault Modal */}
-        <AnimatePresence>
-          {showSupportModal && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-            >
-              <motion.div
-                initial={{ opacity: 0, y: 16, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 12, scale: 0.97 }}
-                transition={{ duration: 0.18, ease: TRANSITION_EASE }}
-                className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2">
-                    <Heart className="w-5 h-5 text-rose-500" />
-                    <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
-                      Support PixelVault
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowSupportModal(false)}
-                    aria-label="Close support dialog"
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-transform"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  PixelVault is ad-free, tracker-free, and runs 100% on your device. Add it to your home screen or share it with friends applying for exams and jobs.
-                </p>
-                <div className="flex flex-col gap-2">
-                  <PWAInstallButton variant="full" />
-                  <button
-                    type="button"
-                    onClick={() => setShowSupportModal(false)}
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-transform"
-                  >
-                    Close
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <ShareModal />
       </div>
     </MotionConfig>
+  );
+}
+
+export default function App() {
+  return (
+    <ShareProvider>
+      <PixelVaultShell />
+    </ShareProvider>
   );
 }

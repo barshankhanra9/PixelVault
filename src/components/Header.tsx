@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Moon, Share2, ShieldCheck, Sun } from 'lucide-react';
 import { NavTab } from '../types/tools';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -9,6 +9,7 @@ interface HeaderProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onGoHome: () => void;
+  onShareApp: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -17,22 +18,28 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   onSelectTab,
   onGoHome,
+  onShareApp,
 }) => {
-  const navItems: { id: NavTab; label: string }[] = [
-    { id: 'all', label: 'All Tools' },
-    { id: 'exam', label: 'Exam Kit' },
-    { id: 'pdf', label: 'PDF Suite' },
-    { id: 'privacy', label: 'Privacy' },
+  const navItems: { id: NavTab; label: string; href: string }[] = [
+    { id: 'all', label: 'All Tools', href: '/' },
+    { id: 'exam', label: 'Exam Kit', href: '/exam-photo-resizer' },
+    { id: 'pdf', label: 'PDF Suite', href: '/' },
+    { id: 'privacy', label: 'Privacy', href: '/privacy' },
   ];
 
   return (
     <header className="sticky top-0 z-30 h-[52px] md:h-14 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0B0F19]/85 backdrop-blur-md">
       <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-6">
-        {/* Brand + Trust Pill */}
+        {/* Brand + Trust Marker */}
         <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={onGoHome}
+          <a
+            href="/"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onGoHome();
+              }
+            }}
             className="flex items-center gap-2.5 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg py-1 whitespace-nowrap shrink-0"
           >
             <svg
@@ -73,7 +80,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="font-display font-bold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white">
               PixelVault
             </span>
-          </button>
+          </a>
 
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
             <ShieldCheck className="w-3 h-3 shrink-0" />
@@ -87,10 +94,15 @@ export const Header: React.FC<HeaderProps> = ({
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
+                href={item.href}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    onSelectTab(item.id);
+                  }
+                }}
                 className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
                   active
                     ? 'text-emerald-600 dark:text-emerald-400 border-emerald-500'
@@ -98,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 {item.label}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -108,6 +120,15 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden sm:block">
             <PWAInstallButton variant="compact" />
           </div>
+          <button
+            type="button"
+            onClick={onShareApp}
+            aria-label="Share App"
+            className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition-colors active:scale-95 whitespace-nowrap shrink-0"
+          >
+            <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Share App</span>
+          </button>
           <button
             type="button"
             onClick={onToggleTheme}

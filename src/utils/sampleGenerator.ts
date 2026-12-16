@@ -383,3 +383,155 @@ export async function createSamplePdfFiles(): Promise<File[]> {
     await buildPdf('certificates_bundle_part2.pdf', 'Certificates Bundle', 2, [0.06, 0.72, 0.51]),
   ];
 }
+
+/**
+ * Generates a realistic 3-page illustrated PDF (~350-550 KB) with embedded
+ * high-resolution raster graphics so PDF Compressor and PDF to Images show
+ * crisp visual output and real measurable byte reduction.
+ */
+export async function createRichSamplePdfFile(
+  filename = 'pixelvault_sample_brochure.pdf'
+): Promise<File> {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const pdfDoc = await PDFDocument.create();
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  const themes = [
+    { title: 'PORTFOLIO REPORT — PAGE 1', sub: 'High-Resolution Visual Overview', c1: '#0F172A', c2: '#F59E0B' },
+    { title: 'FIELD SURVEY — PAGE 2', sub: 'Scanned Attachment Preview', c1: '#1E293B', c2: '#10B981' },
+    { title: 'SUMMARY SHEET — PAGE 3', sub: 'Offline Browser Export', c1: '#172554', c2: '#F43F5E' },
+  ];
+
+  for (let i = 0; i < themes.length; i++) {
+    const t = themes[i];
+    const canvas = document.createElement('canvas');
+    canvas.width = 1100;
+    canvas.height = 680;
+    const ctx = canvas.getContext('2d')!;
+
+    const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    grad.addColorStop(0, t.c1);
+    grad.addColorStop(1, t.c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Architectural geometric illustration + subtle grain for realistic raster size
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath();
+    ctx.arc(820, 260, 190, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(15,23,42,0.45)';
+    ctx.fillRect(60, 380, 980, 220);
+
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imgData.data;
+    for (let p = 0; p < d.length; p += 4) {
+      const grain = ((p * 1103515245) & 15) - 7;
+      d[p] = Math.max(0, Math.min(255, d[p] + grain));
+      d[p + 1] = Math.max(0, Math.min(255, d[p + 1] + grain));
+      d[p + 2] = Math.max(0, Math.min(255, d[p + 2] + grain));
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const jpgBlob = await canvasToBlob(canvas, 'image/jpeg', 0.96);
+    canvas.width = 0;
+    canvas.height = 0;
+
+    const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+    const embedded = await pdfDoc.embedJpg(jpgBytes);
+
+    const page = pdfDoc.addPage([595, 842]);
+    page.drawText(t.title, {
+      x: 42,
+      y: 790,
+      size: 18,
+      font: fontBold,
+      color: rgb(0.08, 0.11, 0.18),
+    });
+    page.drawText(`${t.sub} · Generated locally by PixelVault`, {
+      x: 42,
+      y: 766,
+      size: 11,
+      font: fontRegular,
+      color: rgb(0.35, 0.4, 0.5),
+    });
+
+    page.drawImage(embedded, {
+      x: 42,
+      y: 410,
+      width: 511,
+      height: 316,
+    });
+
+    for (let row = 0; row < 5; row++) {
+      const y = 340 - row * 56;
+      page.drawRectangle({
+        x: 42,
+        y,
+        width: 511,
+        height: 38,
+        color: rgb(0.95, 0.96, 0.98),
+      });
+      page.drawText(`Document Record ${i + 1}.${row + 1} — Verified Offline Sample Content`, {
+        x: 56,
+        y: y + 14,
+        size: 11,
+        font: fontRegular,
+        color: rgb(0.2, 0.25, 0.35),
+      });
+    }
+  }
+
+  const bytes = await pdfDoc.save();
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return new File([copy], filename, { type: 'application/pdf' });
+}
+
+/**
+ * Generates a realistic sample JPEG photo containing a synthetic APP1 Exif + GPS
+ * segment so the Watermark & EXIF Privacy Cleaner immediately demonstrates detection
+ * and 100% metadata removal.
+ */
+export async function createSamplePhotoWithExifFile(
+  filename = 'sample_camera_with_exif.jpg'
+): Promise<File> {
+  const basePng = await createSamplePhotoFile('temp.png');
+  const bitmap = await createImageBitmap(basePng);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+
+  const jpgBlob = await canvasToBlob(canvas, 'image/jpeg', 0.9);
+  canvas.width = 0;
+  canvas.height = 0;
+
+  const raw = new Uint8Array(await jpgBlob.arrayBuffer());
+  // Build minimal APP1 Exif segment with ASCII payload + 0x8825 GPS tag marker
+  const payloadStr = 'Exif\0\0MM\0*\0\0\0\x08\x88\x25PixelPhone Camera PV-200 GPS Latitude/Longitude Sample';
+  const payloadBytes = new Uint8Array(payloadStr.length);
+  for (let i = 0; i < payloadStr.length; i++) {
+    payloadBytes[i] = payloadStr.charCodeAt(i) & 0xff;
+  }
+  const segLen = payloadBytes.length + 2;
+  const app1 = new Uint8Array(2 + 2 + payloadBytes.length);
+  app1[0] = 0xff;
+  app1[1] = 0xe1;
+  app1[2] = (segLen >> 8) & 0xff;
+  app1[3] = segLen & 0xff;
+  app1.set(payloadBytes, 4);
+
+  // Splice APP1 right after JPEG SOI (0xFF, 0xD8)
+  const out = new Uint8Array(raw.length + app1.length);
+  out.set(raw.subarray(0, 2), 0);
+  out.set(app1, 2);
+  out.set(raw.subarray(2), 2 + app1.length);
+
+  return new File([out], filename, { type: 'image/jpeg' });
+}
+

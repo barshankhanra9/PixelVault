@@ -1,0 +1,503 @@
+import React, { useEffect, useRef, useState } from 'react';
+import JSZip from 'jszip';
+import { Archive, Download, FileText, Images, Trash2, Upload } from 'lucide-react';
+import { CompletionBadge } from '../components/CompletionBadge';
+import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
+import { ToolShell } from '../components/ToolShell';
+import {
+  canvasToBlob,
+  downloadBlob,
+  formatBytes,
+  getExtensionForMime,
+  stripExtension,
+  yieldFrame,
+} from '../utils/fileUtils';
+import { loadPdfJs } from '../utils/pdfLoader';
+import { createRichSamplePdfFile } from '../utils/sampleGenerator';
+
+type ImageMime = 'image/jpeg' | 'image/png';
+type ScalePreset = 1 | 2 | 3;
+
+interface RenderedPage {
+  pageNumber: number;
+  blob: Blob;
+  previewUrl: string;
+  width: number;
+  height: number;
+}
+
+interface PdfToImagesToolProps {
+  onBack: () => void;
+}
+
+const PdfToImagesTool: React.FC<PdfToImagesToolProps> = ({ onBack }) => {
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [outputMime, setOutputMime] = useState<ImageMime>('image/jpeg');
+  const [scalePreset, setScalePreset] = useState<ScalePreset>(2);
+  const [jpgQuality, setJpgQuality] = useState<number>(88);
+
+  const [pages, setPages] = useState<RenderedPage[]>([]);
+  const [isWorking, setIsWorking] = useState(false);
+  const [isZipping, setIsZipping] = useState(false);
+  const [progressState, setProgressState] = useState<{
+    percent: number;
+    stage: string;
+    detail?: string;
+  }>({ percent: 0, stage: 'Idle' });
+  const [durationMs, setDurationMs] = useState<number | null>(null);
+  const [loadingSample, setLoadingSample] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const trackedUrlsRef = useRef<string[]>([]);
+  const runIdRef = useRef(0);
+
+  const revokeTrackedUrls = () => {
+    for (const url of trackedUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    trackedUrlsRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current++;
+      revokeTrackedUrls();
+    };
+  }, []);
+
+  const renderPdfFile = async (
+    file: File,
+    mime: ImageMime,
+    scale: ScalePreset,
+    qualityPct: number
+  ) => {
+    const currentRun = ++runIdRef.current;
+    const startTime = performance.now();
+
+    setIsWorking(true);
+    setErrorMsg(null);
+    setDurationMs(null);
+    setProgressState({ percent: 0, stage: 'Loading PDF renderer…', detail: file.name });
+    await yieldFrame(16);
+
+    let loadingTask: ReturnType<Awaited<ReturnType<typeof loadPdfJs>>['getDocument']> | null = null;
+    let pdfjsDoc: Awaited<ReturnType<Awaited<ReturnType<typeof loadPdfJs>>['getDocument']>['promise']> | null = null;
+    const newUrls: string[] = [];
+
+    try {
+      const pdfjs = await loadPdfJs();
+      if (runIdRef.current !== currentRun) return;
+
+      const buf = await file.arrayBuffer();
+      loadingTask = pdfjs.getDocument({ data: new Uint8Array(buf) });
+      pdfjsDoc = await loadingTask.promise;
+      const total = pdfjsDoc.numPages;
+      const rendered: RenderedPage[] = [];
+
+      for (let p = 1; p <= total; p++) {
+        if (runIdRef.current !== currentRun) {
+          newUrls.forEach((u) => URL.revokeObjectURL(u));
+          return;
+        }
+
+        setProgressState({
+          percent: Math.max(5, Math.round(((p - 0.5) / total) * 90)),
+          stage: `Rendering page ${p} of ${total}…`,
+          detail: `${file.name} · ${scale}× sharpness`,
+        });
+        await yieldFrame(14);
+
+        const page = await pdfjsDoc.getPage(p);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const maxBaseDim = Math.max(baseViewport.width, baseViewport.height);
+        const safeScale = maxBaseDim * scale > 3200 ? 3200 / maxBaseDim : scale;
+        const viewport = page.getViewport({ scale: safeScale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context unavailable.');
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({ canvas, viewport }).promise;
+        page.cleanup();
+
+        const blob = await canvasToBlob(
+          canvas,
+          mime,
+          mime === 'image/jpeg' ? Math.max(0.2, Math.min(1, qualityPct / 100)) : undefined
+        );
+        const w = canvas.width;
+        const h = canvas.height;
+
+        canvas.width = 0;
+        canvas.height = 0;
+
+        const previewUrl = URL.createObjectURL(blob);
+        newUrls.push(previewUrl);
+
+        rendered.push({
+          pageNumber: p,
+          blob,
+          previewUrl,
+          width: w,
+          height: h,
+        });
+      }
+
+      if (runIdRef.current !== currentRun) {
+        newUrls.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
+
+      setProgressState({ percent: 100, stage: 'Complete!' });
+      await yieldFrame(16);
+
+      revokeTrackedUrls();
+      trackedUrlsRef.current = newUrls;
+      setPages(rendered);
+      setDurationMs(Math.round(performance.now() - startTime));
+    } catch (err) {
+      newUrls.forEach((u) => URL.revokeObjectURL(u));
+      if (runIdRef.current === currentRun) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Could not render this PDF (encrypted PDFs are not supported).'
+        );
+      }
+    } finally {
+      if (pdfjsDoc) {
+        try {
+          await pdfjsDoc.cleanup();
+        } catch {
+          // ignore cleanup
+        }
+      }
+      if (loadingTask) {
+        try {
+          await loadingTask.destroy();
+        } catch {
+          // ignore cleanup
+        }
+      }
+      if (runIdRef.current === currentRun) {
+        setIsWorking(false);
+      }
+    }
+  };
+
+  const handleFilePicked = (file: File) => {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setErrorMsg('Please select a valid PDF file.');
+      return;
+    }
+    setSourceFile(file);
+    renderPdfFile(file, outputMime, scalePreset, jpgQuality);
+  };
+
+  const handleTrySample = async () => {
+    setLoadingSample(true);
+    setErrorMsg(null);
+    try {
+      const sample = await createRichSamplePdfFile();
+      setSourceFile(sample);
+      await renderPdfFile(sample, outputMime, scalePreset, jpgQuality);
+    } catch {
+      setErrorMsg('Could not generate sample PDF.');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
+
+  const handleDownloadSingle = (page: RenderedPage) => {
+    if (!sourceFile) return;
+    const ext = getExtensionForMime(outputMime);
+    downloadBlob(page.blob, `${stripExtension(sourceFile.name)}-page-${page.pageNumber}.${ext}`);
+  };
+
+  const handleDownloadAllZip = async () => {
+    if (!sourceFile || pages.length === 0) return;
+    setIsZipping(true);
+    try {
+      const zip = new JSZip();
+      const base = stripExtension(sourceFile.name);
+      const ext = getExtensionForMime(outputMime);
+      pages.forEach((p) => {
+        zip.file(`${base}-page-${String(p.pageNumber).padStart(2, '0')}.${ext}`, p.blob);
+      });
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(zipBlob, `${base}-pages.zip`);
+    } finally {
+      setIsZipping(false);
+    }
+  };
+
+  const handleClear = () => {
+    runIdRef.current++;
+    revokeTrackedUrls();
+    setSourceFile(null);
+    setPages([]);
+    setDurationMs(null);
+    setErrorMsg(null);
+    setProgressState({ percent: 0, stage: 'Idle' });
+  };
+
+  const totalOutputBytes = pages.reduce((acc, p) => acc + p.blob.size, 0);
+
+  return (
+    <ToolShell
+      toolId="pdf-to-images"
+      title="PDF to Images"
+      subtitle="Render every PDF page into sharp JPG or PNG images with 1-click ZIP export."
+      accentColor="rose"
+      onBack={onBack}
+      onLoadSample={handleTrySample}
+      loadingSample={loadingSample}
+    >
+      {/* Format & Sharpness Controls */}
+      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Format:
+            </span>
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+              {([
+                { mime: 'image/jpeg' as ImageMime, label: 'JPG' },
+                { mime: 'image/png' as ImageMime, label: 'PNG (Crisp)' },
+              ]).map((item) => (
+                <button
+                  key={item.mime}
+                  type="button"
+                  onClick={() => {
+                    setOutputMime(item.mime);
+                    if (sourceFile) renderPdfFile(sourceFile, item.mime, scalePreset, jpgQuality);
+                  }}
+                  className={`min-h-[38px] px-3.5 py-1 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
+                    outputMime === item.mime
+                      ? 'bg-rose-500 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Resolution:
+            </span>
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+              {([
+                { val: 1 as ScalePreset, label: '1× Fast' },
+                { val: 2 as ScalePreset, label: '2× Sharp' },
+                { val: 3 as ScalePreset, label: '3× Print' },
+              ]).map((s) => (
+                <button
+                  key={s.val}
+                  type="button"
+                  onClick={() => {
+                    setScalePreset(s.val);
+                    if (sourceFile) renderPdfFile(sourceFile, outputMime, s.val, jpgQuality);
+                  }}
+                  className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold transition-all active:scale-95 whitespace-nowrap ${
+                    scalePreset === s.val
+                      ? 'bg-rose-500 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {outputMime === 'image/jpeg' && (
+          <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="pdf-img-quality" className="font-medium text-slate-700 dark:text-slate-300">
+                JPG Quality
+              </label>
+              <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                {jpgQuality}%
+              </span>
+            </div>
+            <input
+              id="pdf-img-quality"
+              type="range"
+              min={40}
+              max={100}
+              step={2}
+              value={jpgQuality}
+              onChange={(e) => setJpgQuality(Number(e.target.value))}
+              onMouseUp={() => {
+                if (sourceFile) renderPdfFile(sourceFile, outputMime, scalePreset, jpgQuality);
+              }}
+              onTouchEnd={() => {
+                if (sourceFile) renderPdfFile(sourceFile, outputMime, scalePreset, jpgQuality);
+              }}
+              className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+            />
+          </div>
+        )}
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleFilePicked(f);
+          e.target.value = '';
+        }}
+      />
+
+      {!sourceFile && (
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) handleFilePicked(f);
+          }}
+          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center transition-colors hover:border-rose-500/60"
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <Images className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
+                Select a PDF to convert pages to images
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Extracts every page locally as JPG or PNG with zero server uploads.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Select PDF</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {isWorking && (
+        <ProcessingProgressBar
+          percent={progressState.percent}
+          stage={progressState.stage}
+          detail={progressState.detail}
+          accentColor="rose"
+        />
+      )}
+
+      {!isWorking && sourceFile && pages.length > 0 && (
+        <div className="space-y-4">
+          {/* Summary & Bulk ZIP Header */}
+          <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-2 min-w-0">
+              {durationMs !== null && (
+                <CompletionBadge
+                  title={`Rendered ${pages.length} ${pages.length === 1 ? 'Page' : 'Pages'}`}
+                  subtitle={`${(durationMs / 1000).toFixed(2)}s · Total ${formatBytes(totalOutputBytes)}`}
+                />
+              )}
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 truncate">
+                <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                <span className="truncate font-medium">{sourceFile.name}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
+              >
+                Change PDF
+              </button>
+              <button
+                type="button"
+                onClick={handleClear}
+                aria-label="Clear rendered pages"
+                className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadAllZip}
+                disabled={isZipping}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+              >
+                <Archive className="w-4 h-4" />
+                <span>{isZipping ? 'Creating ZIP…' : `Download All (${pages.length} .ZIP)`}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Page Image Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pages.map((page) => (
+              <div
+                key={page.pageNumber}
+                className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col justify-between"
+              >
+                <div className="bg-slate-100 dark:bg-[#0B0F19] p-3 flex items-center justify-center aspect-[3/4] overflow-hidden">
+                  <img
+                    src={page.previewUrl}
+                    alt={`${sourceFile.name} page ${page.pageNumber}`}
+                    className="max-h-full max-w-full object-contain rounded-lg shadow-sm"
+                  />
+                </div>
+                <div className="p-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                      Page {page.pageNumber}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {page.width}×{page.height} · {formatBytes(page.blob.size)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSingle(page)}
+                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Save</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </ToolShell>
+  );
+};
+
+export default PdfToImagesTool;

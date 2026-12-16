@@ -80,7 +80,7 @@ export const PrivacyAboutView: React.FC = () => {
               Verify Offline Mode Yourself
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Turn on Airplane Mode or disconnect Wi-Fi — all five tools continue running at full speed.
+              Turn on Airplane Mode or disconnect Wi-Fi — all eight tools continue running at full speed.
             </p>
           </div>
         </div>
