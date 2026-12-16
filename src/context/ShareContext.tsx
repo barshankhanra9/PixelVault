@@ -20,7 +20,7 @@ interface ShareContextValue {
 const ShareContext = createContext<ShareContextValue | null>(null);
 
 function buildSharePayload(toolId?: ToolMeta['id'] | null): SharePayload {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pixelvault.pages.dev';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pixelvault.barshankhanra9.workers.dev';
   let tool: ToolMeta | null = null;
 
   if (toolId) {
