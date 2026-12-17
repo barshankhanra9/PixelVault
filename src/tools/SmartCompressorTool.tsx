@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
+import { motion } from 'motion/react';
 import {
   Archive,
   Download,
@@ -419,91 +420,300 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
       onLoadSample={handleTrySample}
       loadingSample={loadingSample}
     >
-      {/* Controls Bar */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {/* Mode Segmented Control */}
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 self-start">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('target-kb');
-                markDirty();
-              }}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
-                mode === 'target-kb'
-                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Exact Target (KB/MB)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('quality');
-                markDirty();
-              }}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
-                mode === 'quality'
-                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Quality Slider
-            </button>
-          </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files) handleFilesSelected(e.target.files);
+          e.target.value = '';
+        }}
+      />
 
-          {/* Output Format & Lock Original Resolution */}
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none min-h-[40px]">
-              <input
-                type="checkbox"
-                checked={lockOriginalRes}
-                onChange={(e) => {
-                  setLockOriginalRes(e.target.checked);
-                  markDirty();
-                }}
-                className="w-4 h-4 rounded accent-emerald-500"
-              />
-              <span>Lock Original Resolution</span>
-            </label>
-
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="comp-format"
-                className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Zone 1: Dropzone, Queue & Results Stage */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Dropzone */}
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer.files.length > 0) handleFilesSelected(e.dataTransfer.files);
+            }}
+            className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-6 sm:p-7 text-center transition-colors hover:border-emerald-500/60 shadow-sm dark:shadow-none"
+          >
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-11 h-11 rounded-[12px] bg-emerald-500/[0.12] text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Upload className="w-5 h-5" strokeWidth={1.75} />
+              </div>
+              <div>
+                <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
+                  Drop or select JPG, PNG, or WebP images
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Adjust target KB or quality in the control dock, then compress locally.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98]"
               >
-                Format:
-              </label>
-              <select
-                id="comp-format"
-                value={outputFormat}
-                onChange={(e) => {
-                  setOutputFormat(e.target.value as OutputFormat);
-                  markDirty();
-                }}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="auto">Auto (Smart)</option>
-                <option value="image/jpeg">JPG</option>
-                <option value="image/webp">WebP (Smallest)</option>
-                <option value="image/png">PNG (Lossless)</option>
-              </select>
+                <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
+                <span>{queuedSources.length > 0 ? 'Add More Images' : 'Select Images'}</span>
+              </button>
             </div>
           </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Queued Preview */}
+          {queuedSources.length > 0 && !isProcessing && (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                    Ready Queue ({queuedSources.length}{' '}
+                    {queuedSources.length === 1 ? 'image' : 'images'})
+                  </h2>
+                  <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                    {mode === 'target-kb'
+                      ? `Target ≤ ${targetDisplayLabel} (${parsedTargetKB} KB)`
+                      : `Quality ${quality}%`}
+                    {settingsDirty ? ' · Settings changed' : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182032] inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Clear Queue</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                {queuedSources.map((src) => (
+                  <div
+                    key={src.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={src.previewUrl}
+                        alt={src.file.name}
+                        className="w-11 h-11 rounded-lg object-cover bg-slate-200 dark:bg-[#182032] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {src.file.name}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {formatBytes(src.file.size)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveQueued(src.id)}
+                      aria-label={`Remove ${src.file.name}`}
+                      className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Real-Time Progress Bar */}
+          {isProcessing && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              detail={progressState.detail}
+              accentColor="emerald"
+            />
+          )}
+
+          {/* Results & Split Comparison */}
+          {!isProcessing && results.length > 0 && (
+            <div className="space-y-5">
+              <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-2">
+                  {justCompletedMs !== null && (
+                    <CompletionBadge
+                      title="Optimization Complete"
+                      subtitle={`Processed in ${(justCompletedMs / 1000).toFixed(2)}s · ${results.length} ${
+                        results.length === 1 ? 'file' : 'files'
+                      }`}
+                    />
+                  )}
+                  <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
+                    {formatBytes(totalOriginal)} → {formatBytes(totalCompressed)}{' '}
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      ({totalSavedPct >= 0 ? `-${totalSavedPct}%` : `+${Math.abs(totalSavedPct)}%`})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {results.length === 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSingle(results[0])}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                    >
+                      <Download className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Download</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleDownloadZip}
+                      disabled={isZipping}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60"
+                    >
+                      <Archive className="w-4 h-4" strokeWidth={1.75} />
+                      <span>{isZipping ? 'Creating ZIP…' : `Download All (${results.length} .zip)`}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {selectedEntry && (
+                <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                      Compare: {selectedEntry.file.name}
+                    </h2>
+                    <span className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                      {formatBytes(selectedEntry.originalBytes)} →{' '}
+                      {formatBytes(selectedEntry.compressedBytes)}
+                    </span>
+                  </div>
+                  <BeforeAfterSlider
+                    originalUrl={selectedEntry.originalPreviewUrl}
+                    compressedUrl={selectedEntry.compressedPreviewUrl}
+                    originalBytes={selectedEntry.originalBytes}
+                    compressedBytes={selectedEntry.compressedBytes}
+                    width={selectedEntry.width}
+                    height={selectedEntry.height}
+                  />
+                </div>
+              )}
+
+              {results.length > 1 && (
+                <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none divide-y divide-[#E2E8F0] dark:divide-white/[0.08] overflow-hidden">
+                  {results.map((entry) => {
+                    const pct = calcSavingsPercent(entry.originalBytes, entry.compressedBytes);
+                    const active = selectedEntry?.id === entry.id;
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`p-3.5 sm:px-5 flex items-center justify-between gap-3 transition-colors ${
+                          active ? 'bg-emerald-500/[0.06]' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(entry.id)}
+                          className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                        >
+                          <img
+                            src={entry.compressedPreviewUrl}
+                            alt={entry.file.name}
+                            className="w-11 h-11 rounded-xl object-cover bg-slate-100 dark:bg-[#182032] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              {entry.file.name}
+                            </p>
+                            <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                              {formatBytes(entry.originalBytes)} → {formatBytes(entry.compressedBytes)}{' '}
+                              ({pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`}) · {entry.width}×
+                              {entry.height}
+                            </p>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSingle(entry)}
+                          aria-label={`Download ${entry.file.name}`}
+                          className="min-h-[42px] min-w-[42px] rounded-xl bg-slate-100 dark:bg-[#182032] hover:bg-emerald-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-[0.98]"
+                        >
+                          <Download className="w-4 h-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {mode === 'target-kb' ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
+        {/* Zone 2: Control Dock */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+          {/* Mode Segmented Toggle */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Compression Mode
+            </span>
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+              {(['target-kb', 'quality'] as CompressionMode[]).map((m) => {
+                const active = mode === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setMode(m);
+                      markDirty();
+                    }}
+                    className={`relative min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors active:scale-[0.98] whitespace-nowrap ${
+                      active
+                        ? 'text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="compressor-mode-pill"
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="absolute inset-0 rounded-lg bg-emerald-500 shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {m === 'target-kb' ? 'Exact Target (KB/MB)' : 'Quality Slider'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {mode === 'target-kb' ? (
+            <div className="space-y-3">
               <label
                 htmlFor="target-kb-input"
-                className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
               >
-                Max File Size:
+                Max File Size
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <input
                   id="target-kb-input"
                   type="number"
@@ -517,9 +727,9 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
                     markDirty();
                   }}
                   placeholder={targetUnit === 'MB' ? '1.2' : '500'}
-                  className="w-24 min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-                <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+                <div className="inline-flex p-0.5 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
                   {(['KB', 'MB'] as TargetUnit[]).map((u) => (
                     <button
                       key={u}
@@ -539,7 +749,7 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
                         setTargetUnit(u);
                         markDirty();
                       }}
-                      className={`min-h-[36px] px-2.5 rounded-lg font-mono text-xs font-semibold transition-colors ${
+                      className={`min-h-[36px] px-3 rounded-lg font-mono text-xs font-semibold transition-colors ${
                         targetUnit === u
                           ? 'bg-emerald-500 text-slate-950'
                           : 'text-slate-600 dark:text-slate-400'
@@ -570,10 +780,10 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
                         setTargetInputText(preset.val);
                         markDirty();
                       }}
-                      className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-95 ${
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-[0.98] ${
                         active
-                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'border-emerald-500 bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-300'
+                          : 'border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#182032]'
                       }`}
                     >
                       {preset.label}
@@ -581,297 +791,103 @@ const SmartCompressorTool: React.FC<SmartCompressorToolProps> = ({ onBack }) => 
                   );
                 })}
               </div>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Runs binary search at high resolution (up to 2560px) first for tight precision near {targetDisplayLabel}; only steps down dimensions if quality 0.25 still exceeds the limit.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="quality-slider"
-                className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300"
-              >
-                Compression Quality
-              </label>
-              <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {quality}%
-              </span>
-            </div>
-            <input
-              id="quality-slider"
-              type="range"
-              min={10}
-              max={100}
-              step={1}
-              value={quality}
-              onChange={(e) => {
-                setQuality(Number(e.target.value));
-                markDirty();
-              }}
-              className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-            />
-            <div className="flex justify-between text-[11px] font-mono text-slate-500">
-              <span>10% (Smallest)</span>
-              <span>75% (Balanced)</span>
-              <span>100% (Max)</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Dropzone */}
-      <div
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          if (e.dataTransfer.files.length > 0) handleFilesSelected(e.dataTransfer.files);
-        }}
-        className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-6 text-center transition-colors hover:border-emerald-500/60"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files) handleFilesSelected(e.target.files);
-            e.target.value = '';
-          }}
-        />
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <Upload className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-              Tap to choose JPG, PNG, or WebP images
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Adjust your exact KB target or quality first, then tap Compress Image to start.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-          >
-            <ImagePlus className="w-4 h-4" />
-            <span>{queuedSources.length > 0 ? 'Add More Images' : 'Select Images'}</span>
-          </button>
-        </div>
-      </div>
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Queued Preview & Explicit Confirmation Action */}
-      {queuedSources.length > 0 && !isProcessing && (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                Ready Queue ({queuedSources.length} {queuedSources.length === 1 ? 'image' : 'images'})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {mode === 'target-kb'
-                  ? `Target limit: ≤ ${targetDisplayLabel} (${parsedTargetKB} KB)`
-                  : `Quality: ${quality}%`}
-                {settingsDirty ? ' · Settings updated — compress again to refresh output' : ''}
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Binary search runs at high resolution (up to 2560px) first for tight precision near{' '}
+                <span className="font-mono">{targetDisplayLabel}</span>.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleClearAll}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-all active:scale-95"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear Queue</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
-            {queuedSources.map((src) => (
-              <div
-                key={src.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-2.5"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={src.previewUrl}
-                    alt={src.file.name}
-                    className="w-11 h-11 rounded-lg object-cover bg-slate-200 dark:bg-slate-800 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {src.file.name}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {formatBytes(src.file.size)}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveQueued(src.id)}
-                  aria-label={`Remove ${src.file.name}`}
-                  className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
+          ) : (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="quality-slider"
+                  className="text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                  Compression Quality
+                </label>
+                <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {quality}%
+                </span>
               </div>
-            ))}
+              <input
+                id="quality-slider"
+                type="range"
+                min={10}
+                max={100}
+                step={1}
+                value={quality}
+                onChange={(e) => {
+                  setQuality(Number(e.target.value));
+                  markDirty();
+                }}
+                className="pv-slider w-full bg-slate-200 dark:bg-[#182032]"
+              />
+              <div className="flex justify-between text-[11px] font-mono tabular-nums text-slate-500">
+                <span>10%</span>
+                <span>75%</span>
+                <span>100%</span>
+              </div>
+            </div>
+          )}
+
+          {/* Output Format & Resolution Lock */}
+          <div className="pt-4 border-t border-[#E2E8F0] dark:border-white/[0.08] space-y-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="comp-format"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Output Format
+              </label>
+              <select
+                id="comp-format"
+                value={outputFormat}
+                onChange={(e) => {
+                  setOutputFormat(e.target.value as OutputFormat);
+                  markDirty();
+                }}
+                className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="auto">Auto (Smart)</option>
+                <option value="image/jpeg">JPG</option>
+                <option value="image/webp">WebP (Smallest)</option>
+                <option value="image/png">PNG (Lossless)</option>
+              </select>
+            </div>
+
+            <label className="inline-flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none min-h-[38px]">
+              <input
+                type="checkbox"
+                checked={lockOriginalRes}
+                onChange={(e) => {
+                  setLockOriginalRes(e.target.checked);
+                  markDirty();
+                }}
+                className="w-4 h-4 rounded accent-emerald-500"
+              />
+              <span>Lock Original Resolution</span>
+            </label>
           </div>
 
           <button
             type="button"
             onClick={handleStartCompression}
-            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 shadow-sm"
+            disabled={queuedSources.length === 0 || isProcessing}
+            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 shadow-sm"
           >
             <Play className="w-4 h-4 fill-current" />
             <span>
-              {results.length > 0
+              {isProcessing
+                ? 'Compressing…'
+                : queuedSources.length === 0
+                ? 'Select Images to Start'
+                : results.length > 0
                 ? `Re-Compress ${queuedSources.length === 1 ? 'Image' : `${queuedSources.length} Images`}`
                 : `Compress ${queuedSources.length === 1 ? 'Image' : `${queuedSources.length} Images`}`}
             </span>
           </button>
         </div>
-      )}
-
-      {/* Real-Time Progress Bar (0% -> 100%) */}
-      {isProcessing && (
-        <ProcessingProgressBar
-          percent={progressState.percent}
-          stage={progressState.stage}
-          detail={progressState.detail}
-          accentColor="emerald"
-        />
-      )}
-
-      {/* Results & Split Comparison */}
-      {!isProcessing && results.length > 0 && (
-        <div className="space-y-5">
-          <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-2">
-              {justCompletedMs !== null && (
-                <CompletionBadge
-                  title="Optimization Complete"
-                  subtitle={`Processed in ${(justCompletedMs / 1000).toFixed(2)}s · ${results.length} ${
-                    results.length === 1 ? 'file' : 'files'
-                  }`}
-                />
-              )}
-              <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
-                {formatBytes(totalOriginal)} → {formatBytes(totalCompressed)}{' '}
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  ({totalSavedPct >= 0 ? `-${totalSavedPct}%` : `+${Math.abs(totalSavedPct)}%`})
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {results.length === 1 ? (
-                <button
-                  type="button"
-                  onClick={() => handleDownloadSingle(results[0])}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleDownloadZip}
-                  disabled={isZipping}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Archive className="w-4 h-4" />
-                  <span>{isZipping ? 'Creating ZIP…' : `Download All (${results.length} .zip)`}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {selectedEntry && (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
-                  Compare: {selectedEntry.file.name}
-                </h2>
-                <span className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                  {formatBytes(selectedEntry.originalBytes)} → {formatBytes(selectedEntry.compressedBytes)}
-                </span>
-              </div>
-              <BeforeAfterSlider
-                originalUrl={selectedEntry.originalPreviewUrl}
-                compressedUrl={selectedEntry.compressedPreviewUrl}
-                originalBytes={selectedEntry.originalBytes}
-                compressedBytes={selectedEntry.compressedBytes}
-                width={selectedEntry.width}
-                height={selectedEntry.height}
-              />
-            </div>
-          )}
-
-          {results.length > 1 && (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-              {results.map((entry) => {
-                const pct = calcSavingsPercent(entry.originalBytes, entry.compressedBytes);
-                const active = selectedEntry?.id === entry.id;
-                return (
-                  <div
-                    key={entry.id}
-                    className={`p-3.5 sm:px-5 flex items-center justify-between gap-3 transition-colors ${
-                      active ? 'bg-emerald-500/5' : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(entry.id)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left"
-                    >
-                      <img
-                        src={entry.compressedPreviewUrl}
-                        alt={entry.file.name}
-                        className="w-11 h-11 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                          {entry.file.name}
-                        </p>
-                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                          {formatBytes(entry.originalBytes)} → {formatBytes(entry.compressedBytes)} (
-                          {pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`}) · {entry.width}×{entry.height}
-                        </p>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSingle(entry)}
-                        aria-label={`Download ${entry.file.name}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      </div>
     </ToolShell>
   );
 };

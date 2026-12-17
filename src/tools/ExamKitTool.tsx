@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Crop,
@@ -1197,10 +1198,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
       />
 
       {/* Portal Preset Selector Bar */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="rounded-2xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] shadow-sm dark:shadow-none px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
-            <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
             <label
               htmlFor="exam-portal-select"
               className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white whitespace-nowrap"
@@ -1212,7 +1213,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
             id="exam-portal-select"
             value={activePortal?.id ?? ''}
             onChange={(e) => handlePortalDropdownChange(e.target.value)}
-            className="w-full sm:max-w-md min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full sm:max-w-md min-h-[40px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
           >
             <option value="">Custom / Manual Mode (Free Crop &amp; Custom Size)</option>
             {INDIAN_EXAM_PRESETS.map((portal) => (
@@ -1225,8 +1226,8 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {activePortal && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/12 border border-amber-500/30 rounded-lg px-2.5 py-1">
-              <Lock className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/[0.12] border border-amber-500/30 rounded-lg px-2.5 py-1">
+              <Lock className="w-3 h-3" strokeWidth={1.75} />
               <span>Official Specs Locked</span>
             </span>
           )}
@@ -1234,7 +1235,7 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
             <button
               type="button"
               onClick={onOpenPresets}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 whitespace-nowrap"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.12] text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 whitespace-nowrap transition-colors"
             >
               {activePortal ? t.examKit.switchPortal : 'Browse All 13 Presets'}
             </button>
@@ -1243,9 +1244,9 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
             <button
               type="button"
               onClick={() => handlePortalDropdownChange('')}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap transition-colors"
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
               <span>{t.examKit.resetDefault}</span>
             </button>
           )}
@@ -1276,10 +1277,10 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                 setPresetId(preset.id);
                 setViewMode('editor');
               }}
-              className={`min-h-[72px] rounded-2xl p-4 border text-left transition-all active:scale-95 ${
+              className={`min-h-[72px] rounded-2xl p-4 border text-left transition-all active:scale-[0.98] ${
                 active
-                  ? 'border-amber-500 bg-amber-500/12 dark:bg-amber-500/15'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] hover:border-amber-500/40'
+                  ? 'border-amber-500/70 bg-amber-500/[0.12] shadow-sm dark:shadow-none'
+                  : 'border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] shadow-sm dark:shadow-none hover:border-amber-500/40 dark:hover:bg-[#182032]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -1290,12 +1291,13 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-slate-500 dark:text-slate-400'
                     }`}
+                    strokeWidth={1.75}
                   />
-                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
+                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white tracking-[-0.02em] truncate">
                     {preset.label}
                   </span>
                 </div>
-                <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+                <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0 tabular-nums">
                   {preset.rangeLabel}
                 </span>
               </div>
@@ -1315,14 +1317,14 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
             const f = e.dataTransfer.files?.[0];
             if (f) handleLoadFile(f);
           }}
-          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center"
+          className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] shadow-sm dark:shadow-none p-8 sm:p-10 text-center transition-colors hover:border-amber-500/60"
         >
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Upload className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-3.5">
+            <div className="w-12 h-12 rounded-[12px] bg-amber-500/[0.12] text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Upload className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+              <p className="font-display font-bold text-base text-slate-900 dark:text-white tracking-[-0.02em]">
                 {t.examKit.uploadPrefix} {activePreset.label}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -1332,347 +1334,26 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-amber-500/20"
             >
-              <ImagePlus className="w-4 h-4" />
+              <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
               <span>{t.examKit.selectPhoto}</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          {isProcessing && (
-            <ProcessingProgressBar
-              percent={progressState.percent}
-              stage={progressState.stage}
-              accentColor="amber"
-            />
-          )}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Zone 1: Stage (Interactive Crop / Framing & Output Preview + Progress) */}
+          <div className="lg:col-span-7 space-y-5">
+            {isProcessing && (
+              <ProcessingProgressBar
+                percent={progressState.percent}
+                stage={progressState.stage}
+                accentColor="amber"
+              />
+            )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Options & Framing Column */}
-            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
-              {/* Dimensions & Target KB Controls */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-500" />
-                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                      Output Size &amp; Target KB
-                    </span>
-                  </div>
-                  {isPresetLocked ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                      <Lock className="w-3 h-3" />
-                      <span>Locked by {activePortal?.name.split(' ')[0]}</span>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleMatchCropAspect}
-                      className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
-                    >
-                      Match Crop Ratio
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label
-                      htmlFor="exam-width"
-                      className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
-                    >
-                      Width (px)
-                    </label>
-                    <input
-                      id="exam-width"
-                      type="number"
-                      min={40}
-                      max={4000}
-                      disabled={isPresetLocked}
-                      value={isPresetLocked ? effectiveTargetW : customWidthText}
-                      onChange={(e) => setCustomWidthText(e.target.value)}
-                      onBlur={() => {
-                        if (!isPresetLocked) setCustomWidthText(String(effectiveTargetW));
-                      }}
-                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-2.5 py-1.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="exam-height"
-                      className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
-                    >
-                      Height (px)
-                    </label>
-                    <input
-                      id="exam-height"
-                      type="number"
-                      min={40}
-                      max={4000}
-                      disabled={isPresetLocked}
-                      value={isPresetLocked ? effectiveTargetH : customHeightText}
-                      onChange={(e) => setCustomHeightText(e.target.value)}
-                      onBlur={() => {
-                        if (!isPresetLocked) setCustomHeightText(String(effectiveTargetH));
-                      }}
-                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-2.5 py-1.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="exam-kb"
-                      className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
-                    >
-                      Target (KB)
-                    </label>
-                    <input
-                      id="exam-kb"
-                      type="number"
-                      min={4}
-                      max={2048}
-                      disabled={isPresetLocked}
-                      value={isPresetLocked ? effectiveTargetKB : customTargetKBText}
-                      onChange={(e) => setCustomTargetKBText(e.target.value)}
-                      onBlur={() => {
-                        if (!isPresetLocked) setCustomTargetKBText(String(effectiveTargetKB));
-                      }}
-                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-2.5 py-1.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Rotate, Fine Straighten & Zoom Controls */}
-              <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                    Crop, Pan &amp; Rotate
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRotate90((r) => (((r + 90) % 360) as QuarterTurn));
-                        setViewMode('editor');
-                      }}
-                      className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:border-amber-500/60 inline-flex items-center gap-1.5 active:scale-95 transition-all"
-                    >
-                      <RotateCw className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Rotate 90°</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetTransforms}
-                      className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white active:scale-95 transition-all"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-slate-600 dark:text-slate-400 inline-flex items-center gap-1">
-                      <ZoomIn className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Zoom</span>
-                    </span>
-                    <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                      {zoom.toFixed(2)}×
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.5}
-                    max={3}
-                    step={0.05}
-                    value={zoom}
-                    onChange={(e) => {
-                      setZoom(Number(e.target.value));
-                      setViewMode('editor');
-                    }}
-                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-slate-600 dark:text-slate-400">Fine Straighten</span>
-                    <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                      {fineRotateDeg > 0 ? `+${fineRotateDeg}°` : `${fineRotateDeg}°`}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-45}
-                    max={45}
-                    step={0.5}
-                    value={fineRotateDeg}
-                    onChange={(e) => {
-                      setFineRotateDeg(Number(e.target.value));
-                      setViewMode('editor');
-                    }}
-                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                  />
-                </div>
-              </div>
-
-              {presetId === 'passport' && (
-                <div className="space-y-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                        {t.examKit.addNameDateStrip}
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {t.examKit.addNameDateDesc}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={addNameDateStrip}
-                      onClick={() => {
-                        setAddNameDateStrip((v) => !v);
-                        setViewMode('editor');
-                      }}
-                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                        addNameDateStrip ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                          addNameDateStrip ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  {addNameDateStrip && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pt-1">
-                      <div>
-                        <label
-                          htmlFor="exam-name"
-                          className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                        >
-                          {t.examKit.candidateName}
-                        </label>
-                        <input
-                          id="exam-name"
-                          type="text"
-                          maxLength={32}
-                          value={candidateName}
-                          onChange={(e) => {
-                            setCandidateName(e.target.value);
-                            setViewMode('editor');
-                          }}
-                          placeholder="e.g. AARAV SHARMA"
-                          className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="exam-date"
-                          className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                        >
-                          {t.examKit.photoDate}
-                        </label>
-                        <input
-                          id="exam-date"
-                          type="text"
-                          maxLength={20}
-                          value={photoDate}
-                          onChange={(e) => {
-                            setPhotoDate(e.target.value);
-                            setViewMode('editor');
-                          }}
-                          placeholder="DD-MM-YYYY"
-                          className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {presetId !== 'passport' && (
-                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <label
-                        htmlFor="paper-fixer"
-                        className="text-sm font-semibold text-slate-900 dark:text-white"
-                      >
-                        {t.examKit.paperFixer}
-                      </label>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {t.examKit.paperFixerDesc}
-                      </p>
-                    </div>
-                    <span className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                      {paperFixStrength}%
-                    </span>
-                  </div>
-                  <input
-                    id="paper-fixer"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={paperFixStrength}
-                    onChange={(e) => setPaperFixStrength(Number(e.target.value))}
-                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                  />
-                  <div className="flex justify-between text-[11px] font-mono text-slate-500">
-                    <span>0% (Original)</span>
-                    <span>75% (Crisp White)</span>
-                    <span>100% (Max Ink)</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={processExamFile}
-                  disabled={isProcessing}
-                  className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>
-                    {isProcessing
-                      ? t.examKit.generatingBtn
-                      : outputBlob
-                      ? `${t.examKit.regenerateBtn} ${activePreset.label}`
-                      : `${t.examKit.generateBtn} ${activePreset.label}`}
-                  </span>
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
-                  >
-                    {t.examKit.changePhoto}
-                  </button>
-                  {outputBlob && (
-                    <button
-                      type="button"
-                      onClick={handleDownload}
-                      disabled={isProcessing}
-                      className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>{t.examKit.downloadJpg}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Interactive Crop / Framing & Output Preview Column */}
-            <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {viewMode === 'output' && justCompletedMs !== null && !isProcessing ? (
                   <CompletionBadge
@@ -1691,8 +1372,9 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                       className={`w-4 h-4 shrink-0 ${
                         outputBlob && viewMode === 'output' ? 'text-emerald-500' : 'text-amber-500'
                       }`}
+                      strokeWidth={1.75}
                     />
-                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                    <span className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white tracking-[-0.015em]">
                       {viewMode === 'output' && outputBlob
                         ? `${activePreset.label} Output`
                         : isPresetLocked
@@ -1714,29 +1396,36 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
               {/* Editor vs Output Mode Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {outputBlob ? (
-                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] p-1">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('editor')}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        viewMode === 'editor'
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      Adjust Crop &amp; Frame
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('output')}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        viewMode === 'output'
-                          ? 'bg-emerald-500 text-slate-950'
-                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      Final JPG Output
-                    </button>
+                  <div className="inline-flex rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-1 gap-1">
+                    {(
+                      [
+                        { id: 'editor' as const, label: 'Adjust Crop & Frame', activeBg: 'bg-amber-500' },
+                        { id: 'output' as const, label: 'Final JPG Output', activeBg: 'bg-emerald-500' },
+                      ] as const
+                    ).map((tab) => {
+                      const active = viewMode === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setViewMode(tab.id)}
+                          className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            active
+                              ? 'text-slate-950'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="exam-view-mode-pill"
+                              transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                              className={`absolute inset-0 rounded-lg ${tab.activeBg} shadow-sm`}
+                            />
+                          )}
+                          <span className="relative z-10">{tab.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1747,41 +1436,48 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                 )}
 
                 {viewMode === 'editor' && !isPresetLocked && (
-                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] p-1">
-                    <button
-                      type="button"
-                      onClick={() => setCustomDragMode('crop')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
-                        customDragMode === 'crop'
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <Crop className="w-3 h-3" />
-                      <span>Crop Box</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCustomDragMode('pan')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
-                        customDragMode === 'pan'
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <Move className="w-3 h-3" />
-                      <span>Pan Photo</span>
-                    </button>
+                  <div className="inline-flex rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-1 gap-1">
+                    {(
+                      [
+                        { id: 'crop' as const, label: 'Crop Box', icon: Crop },
+                        { id: 'pan' as const, label: 'Pan Photo', icon: Move },
+                      ] as const
+                    ).map((mode) => {
+                      const active = customDragMode === mode.id;
+                      const ModeIcon = mode.icon;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setCustomDragMode(mode.id)}
+                          className={`relative px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                            active
+                              ? 'text-slate-950'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="exam-drag-mode-pill"
+                              transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                              className="absolute inset-0 rounded-lg bg-amber-500 shadow-sm"
+                            />
+                          )}
+                          <ModeIcon className="w-3 h-3 relative z-10" strokeWidth={1.75} />
+                          <span className="relative z-10">{mode.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-3 sm:p-4 flex items-center justify-center min-h-[300px]">
+              <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-3 sm:p-4 flex items-center justify-center min-h-[320px]">
                 {viewMode === 'output' && previewUrl ? (
                   <img
                     src={previewUrl}
                     alt={`${activePreset.label} output`}
-                    className="max-h-[400px] w-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60"
+                    className="max-h-[420px] w-auto rounded-md shadow-md border border-[#E2E8F0] dark:border-white/[0.08]"
                   />
                 ) : (
                   <canvas
@@ -1790,8 +1486,329 @@ const ExamKitTool: React.FC<ExamKitToolProps> = ({
                     onPointerMove={handleCanvasPointerMove}
                     onPointerUp={handleCanvasPointerEnd}
                     onPointerCancel={handleCanvasPointerEnd}
-                    className="max-h-[400px] max-w-full w-auto h-auto rounded-md shadow-md border border-slate-300/60 dark:border-slate-700/60 touch-none cursor-grab active:cursor-grabbing select-none"
+                    className="max-h-[420px] max-w-full w-auto h-auto rounded-md shadow-md border border-[#E2E8F0] dark:border-white/[0.08] touch-none cursor-grab active:cursor-grabbing select-none"
                   />
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Zone 2: Control Dock */}
+          <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+            {/* Dimensions & Target KB Controls */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-500" strokeWidth={1.75} />
+                  <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                    Output Size &amp; Target KB
+                  </span>
+                </div>
+                {isPresetLocked ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <Lock className="w-3 h-3" strokeWidth={1.75} />
+                    <span>Locked by {activePortal?.name.split(' ')[0]}</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleMatchCropAspect}
+                    className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                  >
+                    Match Crop Ratio
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label
+                    htmlFor="exam-width"
+                    className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                  >
+                    Width (px)
+                  </label>
+                  <input
+                    id="exam-width"
+                    type="number"
+                    min={40}
+                    max={4000}
+                    disabled={isPresetLocked}
+                    value={isPresetLocked ? effectiveTargetW : customWidthText}
+                    onChange={(e) => setCustomWidthText(e.target.value)}
+                    onBlur={() => {
+                      if (!isPresetLocked) setCustomWidthText(String(effectiveTargetW));
+                    }}
+                    className="w-full min-h-[38px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-2.5 py-1.5 font-mono tabular-nums text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="exam-height"
+                    className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                  >
+                    Height (px)
+                  </label>
+                  <input
+                    id="exam-height"
+                    type="number"
+                    min={40}
+                    max={4000}
+                    disabled={isPresetLocked}
+                    value={isPresetLocked ? effectiveTargetH : customHeightText}
+                    onChange={(e) => setCustomHeightText(e.target.value)}
+                    onBlur={() => {
+                      if (!isPresetLocked) setCustomHeightText(String(effectiveTargetH));
+                    }}
+                    className="w-full min-h-[38px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-2.5 py-1.5 font-mono tabular-nums text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="exam-kb"
+                    className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+                  >
+                    Target (KB)
+                  </label>
+                  <input
+                    id="exam-kb"
+                    type="number"
+                    min={4}
+                    max={2048}
+                    disabled={isPresetLocked}
+                    value={isPresetLocked ? effectiveTargetKB : customTargetKBText}
+                    onChange={(e) => setCustomTargetKBText(e.target.value)}
+                    onBlur={() => {
+                      if (!isPresetLocked) setCustomTargetKBText(String(effectiveTargetKB));
+                    }}
+                    className="w-full min-h-[38px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-2.5 py-1.5 font-mono tabular-nums text-xs sm:text-sm text-slate-900 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Rotate, Fine Straighten & Zoom Controls */}
+            <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                  Crop, Pan &amp; Rotate
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRotate90((r) => (((r + 90) % 360) as QuarterTurn));
+                      setViewMode('editor');
+                    }}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1.5 active:scale-[0.98] transition-all"
+                  >
+                    <RotateCw className="w-3.5 h-3.5 text-amber-500" strokeWidth={1.75} />
+                    <span>Rotate 90°</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetTransforms}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#182032] hover:text-slate-900 dark:hover:text-white active:scale-[0.98] transition-all"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-slate-600 dark:text-slate-400 inline-flex items-center gap-1">
+                    <ZoomIn className="w-3.5 h-3.5 text-amber-500" strokeWidth={1.75} />
+                    <span>Zoom</span>
+                  </span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {zoom.toFixed(2)}×
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={3}
+                  step={0.05}
+                  value={zoom}
+                  onChange={(e) => {
+                    setZoom(Number(e.target.value));
+                    setViewMode('editor');
+                  }}
+                  className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-slate-600 dark:text-slate-400">Fine Straighten</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {fineRotateDeg > 0 ? `+${fineRotateDeg}°` : `${fineRotateDeg}°`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-45}
+                  max={45}
+                  step={0.5}
+                  value={fineRotateDeg}
+                  onChange={(e) => {
+                    setFineRotateDeg(Number(e.target.value));
+                    setViewMode('editor');
+                  }}
+                  className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                />
+              </div>
+            </div>
+
+            {presetId === 'passport' && (
+              <div className="space-y-3.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {t.examKit.addNameDateStrip}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t.examKit.addNameDateDesc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={addNameDateStrip}
+                    onClick={() => {
+                      setAddNameDateStrip((v) => !v);
+                      setViewMode('editor');
+                    }}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                      addNameDateStrip ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        addNameDateStrip ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {addNameDateStrip && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 pt-1">
+                    <div>
+                      <label
+                        htmlFor="exam-name"
+                        className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                      >
+                        {t.examKit.candidateName}
+                      </label>
+                      <input
+                        id="exam-name"
+                        type="text"
+                        maxLength={32}
+                        value={candidateName}
+                        onChange={(e) => {
+                          setCandidateName(e.target.value);
+                          setViewMode('editor');
+                        }}
+                        placeholder="e.g. AARAV SHARMA"
+                        className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="exam-date"
+                        className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                      >
+                        {t.examKit.photoDate}
+                      </label>
+                      <input
+                        id="exam-date"
+                        type="text"
+                        maxLength={20}
+                        value={photoDate}
+                        onChange={(e) => {
+                          setPhotoDate(e.target.value);
+                          setViewMode('editor');
+                        }}
+                        placeholder="DD-MM-YYYY"
+                        className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 font-mono tabular-nums text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {presetId !== 'passport' && (
+              <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label
+                      htmlFor="paper-fixer"
+                      className="text-sm font-semibold text-slate-900 dark:text-white"
+                    >
+                      {t.examKit.paperFixer}
+                    </label>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t.examKit.paperFixerDesc}
+                    </p>
+                  </div>
+                  <span className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                    {paperFixStrength}%
+                  </span>
+                </div>
+                <input
+                  id="paper-fixer"
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={paperFixStrength}
+                  onChange={(e) => setPaperFixStrength(Number(e.target.value))}
+                  className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                />
+                <div className="flex justify-between text-[11px] font-mono tabular-nums text-slate-500">
+                  <span>0% (Original)</span>
+                  <span>75% (Crisp White)</span>
+                  <span>100% (Max Ink)</span>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={processExamFile}
+                disabled={isProcessing}
+                className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm shadow-amber-500/20"
+              >
+                <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+                <span>
+                  {isProcessing
+                    ? t.examKit.generatingBtn
+                    : outputBlob
+                    ? `${t.examKit.regenerateBtn} ${activePreset.label}`
+                    : `${t.examKit.generateBtn} ${activePreset.label}`}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] flex-1 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182032] transition-all active:scale-[0.98]"
+                >
+                  {t.examKit.changePhoto}
+                </button>
+                {outputBlob && (
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    disabled={isProcessing}
+                    className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Download className="w-4 h-4" strokeWidth={1.75} />
+                    <span>{t.examKit.downloadJpg}</span>
+                  </button>
                 )}
               </div>
             </div>

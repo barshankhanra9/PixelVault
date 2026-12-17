@@ -41,7 +41,7 @@ const BulkRenamerTool = lazy(() => import('./tools/BulkRenamerTool'));
 
 function ToolLoadingFallback() {
   return (
-    <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-10 flex flex-col items-center justify-center gap-3 text-center">
+    <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-10 flex flex-col items-center justify-center gap-3 text-center">
       <Loader2 className="w-6 h-6 text-emerald-500 animate-spin" />
       <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
         Loading local tool module…
@@ -50,7 +50,7 @@ function ToolLoadingFallback() {
   );
 }
 
-const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
+const TRANSITION_EASE = [0.22, 1, 0.36, 1] as const;
 
 function resolveRouteState(
   pathname: string,
@@ -148,7 +148,7 @@ function PixelVaultShell() {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (theme === 'dark') {
       root.classList.add('dark');
-      if (metaTheme) metaTheme.setAttribute('content', '#0B0F19');
+      if (metaTheme) metaTheme.setAttribute('content', '#090D16');
     } else {
       root.classList.remove('dark');
       if (metaTheme) metaTheme.setAttribute('content', '#F8FAFC');
@@ -247,7 +247,7 @@ function PixelVaultShell() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 transition-colors duration-200">
         <Header
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -263,15 +263,15 @@ function PixelVaultShell() {
           onShareApp={() => openShareForTool(activeTool)}
         />
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-12">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-14">
           <AnimatePresence mode="wait" initial={false}>
             {activeTool ? (
               <motion.div
                 key={viewKey}
-                initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                initial={{ opacity: 0, y: 10, scale: 0.992 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.99 }}
-                transition={{ duration: 0.18, ease: TRANSITION_EASE }}
+                exit={{ opacity: 0, y: -6, scale: 0.992 }}
+                transition={{ duration: 0.22, ease: TRANSITION_EASE }}
               >
                 <Suspense fallback={<ToolLoadingFallback />}>
                   {activeTool === 'compressor' && (
@@ -365,29 +365,19 @@ function PixelVaultShell() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18, ease: TRANSITION_EASE }}
-                className="space-y-6"
+                transition={{ duration: 0.22, ease: TRANSITION_EASE }}
+                className="space-y-6 sm:space-y-7"
               >
-                {/* Flagship Hero Section with Subtle Radial Emerald/Indigo Ambient Glow */}
-                <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-[#101625]/90 px-4 py-6 sm:px-8 sm:py-8 shadow-sm">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-24 -left-20 w-80 h-80 rounded-full bg-emerald-500/15 dark:bg-emerald-500/18 blur-3xl"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-20 -right-16 w-80 h-80 rounded-full bg-indigo-500/15 dark:bg-indigo-500/20 blur-3xl"
-                  />
-
-                  <div className="relative space-y-5">
+                {/* Streamlined Flagship Hero */}
+                <section className="rounded-2xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] px-5 py-6 sm:px-7 sm:py-7 shadow-sm dark:shadow-none">
+                  <div className="space-y-5">
                     <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                      <div className="space-y-2.5 max-w-2xl">
-                        {/* Unboxed Trust Strip */}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      <div className="space-y-2 max-w-2xl">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">
                           {heroTrustMarkers.map((label, idx) => (
                             <React.Fragment key={label}>
                               {idx > 0 && (
-                                <span aria-hidden="true" className="text-slate-400">
+                                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                                   ·
                                 </span>
                               )}
@@ -396,7 +386,7 @@ function PixelVaultShell() {
                           ))}
                         </div>
 
-                        <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slate-900 dark:text-white text-balance">
+                        <h1 className="font-display font-extrabold text-2xl sm:text-[2rem] tracking-[-0.025em] leading-[1.15] text-slate-900 dark:text-white text-balance">
                           {t.hero.title}
                         </h1>
                         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
@@ -409,9 +399,9 @@ function PixelVaultShell() {
                       </div>
                     </div>
 
-                    {/* Live Search Bar + Horizontal Category Filter Chips */}
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
-                      <div className="relative w-full md:max-w-md">
+                    {/* Integrated Search + Sliding Filter Tabs */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+                      <div className="relative w-full lg:max-w-sm">
                         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="search"
@@ -419,14 +409,14 @@ function PixelVaultShell() {
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder={t.hero.searchPlaceholder}
                           aria-label={t.hero.searchPlaceholder}
-                          className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/90 dark:bg-[#0B0F19]/90 pl-10 pr-9 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow"
+                          className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] pl-10 pr-9 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 transition-shadow"
                         />
                         {searchQuery && (
                           <button
                             type="button"
                             onClick={() => setSearchQuery('')}
                             aria-label="Clear search"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -436,7 +426,7 @@ function PixelVaultShell() {
                       <div
                         role="tablist"
                         aria-label="Filter tools by category"
-                        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-1 overflow-x-auto no-scrollbar max-w-full"
                       >
                         {homeFilters.map((chip) => {
                           const selected = homeFilter === chip.id;
@@ -447,13 +437,20 @@ function PixelVaultShell() {
                               role="tab"
                               aria-selected={selected}
                               onClick={() => setHomeFilter(chip.id)}
-                              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all active:scale-95 border ${
+                              className={`relative min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors active:scale-[0.98] shrink-0 ${
                                 selected
-                                  ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow-sm'
-                                  : 'bg-white dark:bg-[#0B0F19] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                                  ? 'text-slate-950'
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                               }`}
                             >
-                              {chip.label}
+                              {selected && (
+                                <motion.span
+                                  layoutId="home-filter-pill"
+                                  transition={{ duration: 0.24, ease: TRANSITION_EASE }}
+                                  className="absolute inset-0 rounded-lg bg-emerald-500 shadow-xs"
+                                />
+                              )}
+                              <span className="relative z-10">{chip.label}</span>
                             </button>
                           );
                         })}
@@ -465,13 +462,13 @@ function PixelVaultShell() {
                 {/* Balanced 2-Column Mobile / 3-Column Desktop Bento Grid */}
                 <section aria-label="PixelVault tools">
                   {visibleTools.length > 0 ? (
-                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                       {visibleTools.map((tool) => (
                         <ToolCard key={tool.id} tool={tool} onOpen={handleOpenTool} />
                       ))}
                     </div>
                   ) : (
-                    <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
+                    <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-8 text-center space-y-3">
                       <p className="font-display font-bold text-base text-slate-900 dark:text-white">
                         {t.hero.noMatches} &ldquo;{searchQuery}&rdquo;
                       </p>
@@ -484,7 +481,7 @@ function PixelVaultShell() {
                           setSearchQuery('');
                           setHomeFilter('all');
                         }}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition-all active:scale-95"
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition-all active:scale-[0.98]"
                       >
                         {t.hero.resetFilters}
                       </button>
@@ -493,7 +490,7 @@ function PixelVaultShell() {
                 </section>
 
                 {/* Compact Local Trust Strip */}
-                <section className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200/90 dark:border-slate-800/90 px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <section className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                     <Lock className="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>{t.hero.trustStrip}</span>
@@ -506,7 +503,7 @@ function PixelVaultShell() {
                         handleSelectTab('privacy');
                       }
                     }}
-                    className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap self-start sm:self-center active:scale-95 transition-transform"
+                    className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap self-start sm:self-center active:scale-[0.98] transition-transform"
                   >
                     {t.hero.howPrivacyWorks}
                   </a>
@@ -517,7 +514,7 @@ function PixelVaultShell() {
         </main>
 
         {/* Quiet Footer */}
-        <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-5 mb-[60px] md:mb-0">
+        <footer className="border-t border-[#E2E8F0] dark:border-white/[0.08] py-5 mb-[60px] md:mb-0">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -526,7 +523,7 @@ function PixelVaultShell() {
             <button
               type="button"
               onClick={() => openShareForTool(activeTool)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#182032] hover:border-slate-300 dark:hover:border-white/[0.16] transition-all active:scale-[0.98]"
             >
               <Share2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>{activeTool ? t.header.shareTool : t.header.shareApp}</span>

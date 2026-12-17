@@ -6,8 +6,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#0B0F19",
-  "background_color": "#0B0F19",
+  "theme_color": "#090D16",
+  "background_color": "#090D16",
   "orientation": "portrait-primary",
   "categories": ["utilities", "productivity", "photo"],
   "icons": [

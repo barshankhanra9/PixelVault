@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
+import { motion } from 'motion/react';
 import { Archive, Download, FileText, Images, Play, Trash2, Upload } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
 import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
@@ -271,85 +272,6 @@ const PdfToImagesTool: React.FC<PdfToImagesToolProps> = ({ onBack }) => {
       onLoadSample={handleTrySample}
       loadingSample={loadingSample}
     >
-      {/* Format & Sharpness Controls */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Format:
-            </span>
-            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
-              {([
-                { mime: 'image/jpeg' as ImageMime, label: 'JPG' },
-                { mime: 'image/png' as ImageMime, label: 'PNG (Crisp)' },
-              ]).map((item) => (
-                <button
-                  key={item.mime}
-                  type="button"
-                  onClick={() => setOutputMime(item.mime)}
-                  className={`min-h-[38px] px-3.5 py-1 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
-                    outputMime === item.mime
-                      ? 'bg-rose-500 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Resolution:
-            </span>
-            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
-              {([
-                { val: 1 as ScalePreset, label: '1× Fast' },
-                { val: 2 as ScalePreset, label: '2× Sharp' },
-                { val: 3 as ScalePreset, label: '3× Print' },
-              ]).map((s) => (
-                <button
-                  key={s.val}
-                  type="button"
-                  onClick={() => setScalePreset(s.val)}
-                  className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold transition-all active:scale-95 whitespace-nowrap ${
-                    scalePreset === s.val
-                      ? 'bg-rose-500 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {outputMime === 'image/jpeg' && (
-          <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="pdf-img-quality" className="font-medium text-slate-700 dark:text-slate-300">
-                JPG Quality
-              </label>
-              <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                {jpgQuality}%
-              </span>
-            </div>
-            <input
-              id="pdf-img-quality"
-              type="range"
-              min={40}
-              max={100}
-              step={2}
-              value={jpgQuality}
-              onChange={(e) => setJpgQuality(Number(e.target.value))}
-              className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-            />
-          </div>
-        )}
-      </div>
-
       <input
         ref={fileInputRef}
         type="file"
@@ -362,85 +284,265 @@ const PdfToImagesTool: React.FC<PdfToImagesToolProps> = ({ onBack }) => {
         }}
       />
 
-      {!sourceFile ? (
-        <div
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            const f = e.dataTransfer.files?.[0];
-            if (f) inspectAndQueueFile(f);
-          }}
-          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center transition-colors hover:border-rose-500/60"
-        >
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <Images className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-                Select a PDF to convert pages to images
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Pick JPG/PNG &amp; sharpness above, then start local rendering.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Zone 1: Stage (Dropzone / PDF Summary / Progress / Rendered Gallery) */}
+        <div className="lg:col-span-8 space-y-5">
+          {!sourceFile ? (
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = e.dataTransfer.files?.[0];
+                if (f) inspectAndQueueFile(f);
+              }}
+              className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-8 sm:p-12 text-center transition-colors hover:border-rose-500/60 shadow-sm dark:shadow-none"
             >
-              <Upload className="w-4 h-4" />
-              <span>Select PDF</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  {sourceFile.name}
-                </p>
-                <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {formatBytes(sourceFile.size)}
-                </p>
+              <div className="flex flex-col items-center gap-4 max-w-md mx-auto">
+                <div className="w-12 h-12 rounded-[12px] bg-rose-500/[0.12] text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <Images className="w-6 h-6" strokeWidth={1.75} />
+                </div>
+                <div>
+                  <p className="font-display font-semibold text-base text-slate-900 dark:text-white tracking-[-0.02em]">
+                    Select a PDF to convert pages to images
+                  </p>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    Choose JPG/PNG and sharpness in the controls, then render pages locally.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-rose-500/20"
+                >
+                  <Upload className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Select PDF</span>
+                </button>
               </div>
             </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-[12px] bg-rose-500/[0.12] text-rose-500 flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" strokeWidth={1.75} />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
+                    {sourceFile.name}
+                  </p>
+                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                    {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {formatBytes(sourceFile.size)}
+                  </p>
+                </div>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isWorking}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50"
-              >
-                Change PDF
-              </button>
-              <button
-                type="button"
-                onClick={handleClear}
-                disabled={isWorking}
-                aria-label="Clear PDF"
-                className="min-h-[42px] min-w-[42px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95 disabled:opacity-50"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isWorking}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182032] transition-all active:scale-[0.98] disabled:opacity-50"
+                >
+                  Change PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  disabled={isWorking}
+                  aria-label="Clear PDF"
+                  className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {isWorking && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              detail={progressState.detail}
+              accentColor="rose"
+            />
+          )}
+
+          {!isWorking && sourceFile && pages.length > 0 && (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1.5 min-w-0">
+                  {durationMs !== null && (
+                    <CompletionBadge
+                      title={`Rendered ${pages.length} ${pages.length === 1 ? 'Page' : 'Pages'}`}
+                      subtitle={`${(durationMs / 1000).toFixed(2)}s · Total ${formatBytes(totalOutputBytes)}`}
+                    />
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadAllZip}
+                  disabled={isZipping}
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 shrink-0"
+                >
+                  <Archive className="w-4 h-4" strokeWidth={1.75} />
+                  <span>{isZipping ? 'Creating ZIP…' : `Download All (${pages.length} .ZIP)`}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {pages.map((page) => (
+                  <div
+                    key={page.pageNumber}
+                    className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none overflow-hidden flex flex-col justify-between"
+                  >
+                    <div className="bg-[#F8FAFC] dark:bg-[#090D16] p-3 flex items-center justify-center aspect-[3/4] overflow-hidden">
+                      <img
+                        src={page.previewUrl}
+                        alt={`${sourceFile.name} page ${page.pageNumber}`}
+                        className="max-h-full max-w-full object-contain rounded-lg shadow-sm"
+                      />
+                    </div>
+                    <div className="p-3.5 border-t border-[#E2E8F0] dark:border-white/[0.08] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-display font-bold text-sm text-slate-900 dark:text-white tracking-[-0.02em]">
+                          Page {page.pageNumber}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {page.width}×{page.height} · {formatBytes(page.blob.size)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSingle(page)}
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#F8FAFC] dark:bg-[#182032] border border-[#E2E8F0] dark:border-white/[0.08] hover:bg-rose-500 hover:border-rose-500 hover:text-white text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] shrink-0"
+                      >
+                        <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>Save</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Zone 2: Control Dock */}
+        <div className="lg:col-span-4 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Output Format
+            </span>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+              {([
+                { mime: 'image/jpeg' as ImageMime, label: 'JPG' },
+                { mime: 'image/png' as ImageMime, label: 'PNG (Crisp)' },
+              ]).map((item) => {
+                const active = outputMime === item.mime;
+                return (
+                  <button
+                    key={item.mime}
+                    type="button"
+                    onClick={() => setOutputMime(item.mime)}
+                    className={`relative min-h-[38px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="pdf2img-fmt-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                        className="absolute inset-0 rounded-lg bg-rose-500 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Resolution Sharpness
+            </span>
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+              {([
+                { val: 1 as ScalePreset, label: '1× Fast' },
+                { val: 2 as ScalePreset, label: '2× Sharp' },
+                { val: 3 as ScalePreset, label: '3× Print' },
+              ]).map((s) => {
+                const active = scalePreset === s.val;
+                return (
+                  <button
+                    key={s.val}
+                    type="button"
+                    onClick={() => setScalePreset(s.val)}
+                    className={`relative min-h-[38px] px-2 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="pdf2img-scale-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                        className="absolute inset-0 rounded-lg bg-rose-500 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {outputMime === 'image/jpeg' && (
+            <div className="space-y-2 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="pdf-img-quality" className="font-medium text-slate-700 dark:text-slate-300">
+                  JPG Quality
+                </label>
+                <span className="font-mono font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                  {jpgQuality}%
+                </span>
+              </div>
+              <input
+                id="pdf-img-quality"
+                type="range"
+                min={40}
+                max={100}
+                step={2}
+                value={jpgQuality}
+                onChange={(e) => setJpgQuality(Number(e.target.value))}
+                className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+              />
+            </div>
+          )}
 
           <button
             type="button"
-            onClick={handleStartConversion}
+            onClick={sourceFile ? handleStartConversion : () => fileInputRef.current?.click()}
             disabled={isWorking}
-            className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+            className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm shadow-rose-500/20"
           >
-            <Play className="w-4 h-4 fill-current" />
+            <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
             <span>
-              {isWorking
+              {!sourceFile
+                ? 'Select PDF to Start'
+                : isWorking
                 ? 'Rendering Pages…'
                 : pages.length > 0
                 ? `Re-Convert ${pageCount} Pages (${scalePreset}× ${outputMime === 'image/png' ? 'PNG' : 'JPG'})`
@@ -450,85 +552,7 @@ const PdfToImagesTool: React.FC<PdfToImagesToolProps> = ({ onBack }) => {
             </span>
           </button>
         </div>
-      )}
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {isWorking && (
-        <ProcessingProgressBar
-          percent={progressState.percent}
-          stage={progressState.stage}
-          detail={progressState.detail}
-          accentColor="rose"
-        />
-      )}
-
-      {!isWorking && sourceFile && pages.length > 0 && (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1.5 min-w-0">
-              {durationMs !== null && (
-                <CompletionBadge
-                  title={`Rendered ${pages.length} ${pages.length === 1 ? 'Page' : 'Pages'}`}
-                  subtitle={`${(durationMs / 1000).toFixed(2)}s · Total ${formatBytes(totalOutputBytes)}`}
-                />
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={handleDownloadAllZip}
-              disabled={isZipping}
-              className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-            >
-              <Archive className="w-4 h-4" />
-              <span>{isZipping ? 'Creating ZIP…' : `Download All (${pages.length} .ZIP)`}</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pages.map((page) => (
-              <div
-                key={page.pageNumber}
-                className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col justify-between"
-              >
-                <div className="bg-slate-100 dark:bg-[#0B0F19] p-3 flex items-center justify-center aspect-[3/4] overflow-hidden">
-                  <img
-                    src={page.previewUrl}
-                    alt={`${sourceFile.name} page ${page.pageNumber}`}
-                    className="max-h-full max-w-full object-contain rounded-lg shadow-sm"
-                  />
-                </div>
-                <div className="p-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                      Page {page.pageNumber}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {page.width}×{page.height} · {formatBytes(page.blob.size)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadSingle(page)}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Save</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      </div>
     </ToolShell>
   );
 };

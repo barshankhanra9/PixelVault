@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
+import { motion } from 'motion/react';
 import {
   Check,
   Copy,
@@ -463,49 +464,124 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
       loadingSample={loadingSample}
     >
       {/* Top Studio Mode Switcher */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-2 inline-flex gap-1.5 self-start">
-        <button
-          type="button"
-          onClick={() => {
-            setStudioTab('generate');
-            setErrorMsg(null);
-          }}
-          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-95 ${
-            studioTab === 'generate'
-              ? 'bg-violet-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <QrCode className="w-4 h-4" />
-          <span>Create QR Code</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setStudioTab('scan');
-            setErrorMsg(null);
-          }}
-          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-95 ${
-            studioTab === 'scan'
-              ? 'bg-violet-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <ScanSearch className="w-4 h-4" />
-          <span>Scan QR Image</span>
-        </button>
+      <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-1 inline-flex gap-1 self-start">
+        {(
+          [
+            { id: 'generate' as StudioTab, label: 'Create QR Code', Icon: QrCode },
+            { id: 'scan' as StudioTab, label: 'Scan QR Image', Icon: ScanSearch },
+          ] as const
+        ).map((tab) => {
+          const active = studioTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setStudioTab(tab.id);
+                setErrorMsg(null);
+              }}
+              className={`relative min-h-[40px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+                active
+                  ? 'text-white'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="qr-tab-pill"
+                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                  className="absolute inset-0 rounded-lg bg-violet-500 shadow-sm"
+                />
+              )}
+              <tab.Icon className="w-4 h-4 relative z-10" strokeWidth={1.75} />
+              <span className="relative z-10">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {studioTab === 'generate' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Builder Form */}
-          <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Zone 1: Stage (Live QR Preview & Download Card) */}
+          <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+            {isGenerating && (
+              <ProcessingProgressBar
+                percent={genProgress.percent}
+                stage={genProgress.stage}
+                accentColor="violet"
+              />
+            )}
+
+            {generatedQr ? (
+              <>
+                <CompletionBadge
+                  title="QR Code Generated"
+                  subtitle="1024×1024 PNG & crisp Vector SVG ready"
+                />
+                {isStale && (
+                  <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                    Inputs changed — tap &ldquo;Regenerate QR Code&rdquo; to update this preview.
+                  </p>
+                )}
+                <div className="rounded-2xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-6 flex items-center justify-center">
+                  <img
+                    src={generatedQr.pngUrl}
+                    alt="Generated QR code preview"
+                    className="w-56 h-56 sm:w-64 sm:h-64 rounded-xl shadow-md object-contain"
+                  />
+                </div>
+                <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 break-all max-h-20 overflow-y-auto">
+                  {generatedQr.payloadUsed}
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => downloadBlob(generatedQr.pngBlob, `pixelvault-qr-1024.png`)}
+                    className="min-h-[46px] px-3 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                  >
+                    <Download className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>PNG (1024px)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBlob(generatedQr.svgBlob, `pixelvault-qr-vector.svg`)}
+                    className="min-h-[46px] px-3 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                  >
+                    <Download className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>Vector SVG</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="py-12 px-4 text-center space-y-3.5">
+                <div className="w-14 h-14 mx-auto rounded-[12px] bg-violet-500/[0.12] text-violet-500 flex items-center justify-center">
+                  <QrCode className="w-7 h-7" strokeWidth={1.75} />
+                </div>
+                <div className="space-y-1">
+                  <p className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em]">
+                    Ready to Build Your QR Code
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Configure your link, UPI ID, Wi-Fi, or WhatsApp details in the dock and generate.
+                  </p>
+                </div>
+                {currentPayload && (
+                  <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] px-3 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 break-all text-left">
+                    {currentPayload}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Zone 2: Control Dock (Builder Form) */}
+          <div className="lg:col-span-7 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
             {/* Payload Selector */}
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 1. QR Content Type
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
                 {(
                   [
                     { id: 'url', label: 'URL / Link' },
@@ -513,23 +589,33 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     { id: 'wifi', label: 'Wi-Fi Login' },
                     { id: 'whatsapp', label: 'WhatsApp' },
                   ] as { id: PayloadKind; label: string }[]
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setPayloadKind(item.id);
-                      setErrorMsg(null);
-                    }}
-                    className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                      payloadKind === item.id
-                        ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                ).map((item) => {
+                  const active = payloadKind === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setPayloadKind(item.id);
+                        setErrorMsg(null);
+                      }}
+                      className={`relative min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        active
+                          ? 'text-white'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="qr-kind-pill"
+                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                          className="absolute inset-0 rounded-lg bg-violet-500 shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -548,7 +634,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                   value={urlText}
                   onChange={(e) => setUrlText(e.target.value)}
                   placeholder="https://example.com"
-                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                 />
               </div>
             )}
@@ -568,7 +654,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={upiId}
                     onChange={(e) => setUpiId(e.target.value)}
                     placeholder="name@okaxis"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 font-mono text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 font-mono text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -584,7 +670,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={upiName}
                     onChange={(e) => setUpiName(e.target.value)}
                     placeholder="Business or Personal Name"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -602,7 +688,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={upiAmount}
                     onChange={(e) => setUpiAmount(e.target.value)}
                     placeholder="e.g. 250"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 font-mono tabular-nums text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -618,7 +704,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={upiNote}
                     onChange={(e) => setUpiNote(e.target.value)}
                     placeholder="Invoice #104"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
               </div>
@@ -639,7 +725,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={wifiSsid}
                     onChange={(e) => setWifiSsid(e.target.value)}
                     placeholder="Home_WiFi_5G"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -653,7 +739,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     id="qr-wifi-sec"
                     value={wifiSec}
                     onChange={(e) => setWifiSec(e.target.value as WifiSecurity)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   >
                     <option value="WPA">WPA / WPA2 / WPA3</option>
                     <option value="WEP">WEP</option>
@@ -674,7 +760,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                       value={wifiPass}
                       onChange={(e) => setWifiPass(e.target.value)}
                       placeholder="Network password"
-                      className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                      className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                     />
                   </div>
                 )}
@@ -705,7 +791,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={waPhone}
                     onChange={(e) => setWaPhone(e.target.value)}
                     placeholder="919876543210"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 font-mono tabular-nums text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -721,14 +807,14 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     value={waMessage}
                     onChange={(e) => setWaMessage(e.target.value)}
                     placeholder="Hello!"
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
                 </div>
               </div>
             )}
 
             {/* Colors & Optional Center Logo */}
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4">
+            <div className="pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   2. Style &amp; Center Logo
@@ -743,7 +829,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                         setBgColor(p.bg);
                         setGeneratedQr(null);
                       }}
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 text-[11px] font-semibold inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition-all"
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-[11px] font-semibold inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] active:scale-[0.98] transition-all"
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full border border-black/15"
@@ -756,7 +842,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 cursor-pointer">
+                <label className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 cursor-pointer">
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                     QR Color
                   </span>
@@ -770,7 +856,7 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     className="w-8 h-8 rounded border-0 bg-transparent cursor-pointer"
                   />
                 </label>
-                <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 cursor-pointer">
+                <label className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 cursor-pointer">
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                     Backdrop
                   </span>
@@ -800,9 +886,9 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                   <button
                     type="button"
                     onClick={() => logoInputRef.current?.click()}
-                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] hover:border-violet-500/50 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] hover:border-violet-500/50 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
                   >
-                    <ImagePlus className="w-4 h-4 text-violet-500 shrink-0" />
+                    <ImagePlus className="w-4 h-4 text-violet-500 shrink-0" strokeWidth={1.75} />
                     <span className="truncate">{logoFile ? 'Change Logo' : 'Add Logo'}</span>
                   </button>
                   {logoFile && (
@@ -814,9 +900,9 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                         setGeneratedQr(null);
                       }}
                       aria-label="Remove center logo"
-                      className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-500 flex items-center justify-center"
+                      className="min-h-[44px] min-w-[44px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] text-slate-400 hover:text-rose-500 flex items-center justify-center"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" strokeWidth={1.75} />
                     </button>
                   )}
                 </div>
@@ -827,9 +913,9 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
               type="button"
               onClick={handleGenerateQr}
               disabled={isGenerating || !currentPayload}
-              className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+              className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm shadow-violet-500/20"
             >
-              <Play className="w-4 h-4 fill-current" />
+              <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
               <span>
                 {isGenerating
                   ? 'Generating 1024px PNG & Vector SVG…'
@@ -839,83 +925,10 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
               </span>
             </button>
           </div>
-
-          {/* Right Preview & Download Card */}
-          <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-            {isGenerating && (
-              <ProcessingProgressBar
-                percent={genProgress.percent}
-                stage={genProgress.stage}
-                accentColor="violet"
-              />
-            )}
-
-            {generatedQr ? (
-              <>
-                <CompletionBadge
-                  title="QR Code Generated"
-                  subtitle="1024×1024 PNG & crisp Vector SVG ready"
-                />
-                {isStale && (
-                  <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                    Inputs changed — tap &ldquo;Regenerate QR Code&rdquo; to update this preview.
-                  </p>
-                )}
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-[#0B0F19] p-5 flex items-center justify-center">
-                  <img
-                    src={generatedQr.pngUrl}
-                    alt="Generated QR code preview"
-                    className="w-56 h-56 sm:w-64 sm:h-64 rounded-xl shadow-md object-contain"
-                  />
-                </div>
-                <div className="rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-400 break-all max-h-20 overflow-y-auto">
-                  {generatedQr.payloadUsed}
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => downloadBlob(generatedQr.pngBlob, `pixelvault-qr-1024.png`)}
-                    className="min-h-[46px] px-3 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>PNG (1024px)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadBlob(generatedQr.svgBlob, `pixelvault-qr-vector.svg`)}
-                    className="min-h-[46px] px-3 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Vector SVG</span>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="py-12 px-4 text-center space-y-3">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-violet-500/12 text-violet-500 flex items-center justify-center">
-                  <QrCode className="w-7 h-7" />
-                </div>
-                <div className="space-y-1">
-                  <p className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                    Ready to Build Your QR Code
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Configure your link, UPI ID, Wi-Fi, or WhatsApp details and click{' '}
-                    <span className="font-semibold text-violet-500">Generate QR Code</span>.
-                  </p>
-                </div>
-                {currentPayload && (
-                  <div className="rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 px-3 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 break-all text-left">
-                    {currentPayload}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </div>
       ) : (
-        /* Tab 2: Local QR Scanner */
-        <div className="space-y-4">
+        /* Tab 2: Local QR Scanner (Structured 2-Zone) */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <input
             ref={scanInputRef}
             type="file"
@@ -928,67 +941,46 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
             }}
           />
 
-          {!scanFile ? (
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const f = e.dataTransfer.files?.[0];
-                if (f) setScanImageFile(f);
-              }}
-              className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center transition-colors hover:border-violet-500/60"
-            >
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
-                  <ScanSearch className="w-6 h-6" />
-                </div>
-                <div>
-                  <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-                    Upload any QR Code screenshot or photo
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Decodes UPI links, Wi-Fi passwords, and URLs 100% offline with zero uploads.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => scanInputRef.current?.click()}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>Select QR Image</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {scanPreviewUrl && (
-                    <img
-                      src={scanPreviewUrl}
-                      alt="Uploaded QR code preview"
-                      className="w-14 h-14 rounded-xl object-contain bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {scanFile.name}
+          {/* Zone 1: Scan Stage */}
+          <div className="lg:col-span-7 space-y-5">
+            {!scanFile ? (
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) setScanImageFile(f);
+                }}
+                className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-8 sm:p-12 text-center shadow-sm dark:shadow-none transition-colors hover:border-violet-500/60"
+              >
+                <div className="flex flex-col items-center gap-3.5 max-w-md mx-auto">
+                  <div className="w-12 h-12 rounded-[12px] bg-violet-500/[0.12] text-violet-600 dark:text-violet-400 flex items-center justify-center">
+                    <ScanSearch className="w-6 h-6" strokeWidth={1.75} />
+                  </div>
+                  <div>
+                    <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em]">
+                      Upload any QR Code screenshot or photo
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Ready to decode locally · Tap Scan QR Code below
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      Decodes UPI links, Wi-Fi passwords, and URLs 100% offline with zero uploads.
                     </p>
                   </div>
-                </div>
-                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => scanInputRef.current?.click()}
-                    disabled={isScanning}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-violet-500/20"
                   >
-                    Change Image
+                    <Upload className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Select QR Image</span>
                   </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
+                    {scanFile.name}
+                  </p>
                   <button
                     type="button"
                     onClick={() => {
@@ -1000,65 +992,107 @@ const QrStudioTool: React.FC<QrStudioToolProps> = ({ onBack }) => {
                     }}
                     disabled={isScanning}
                     aria-label="Remove QR image"
-                    className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-rose-500 flex items-center justify-center"
+                    className="min-h-[38px] min-w-[38px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4" strokeWidth={1.75} />
                   </button>
                 </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleScanQrImage}
-                disabled={isScanning}
-                className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>{isScanning ? 'Scanning QR Pixels…' : 'Scan QR Code'}</span>
-              </button>
-            </div>
-          )}
-
-          {isScanning && (
-            <ProcessingProgressBar
-              percent={scanProgress.percent}
-              stage={scanProgress.stage}
-              accentColor="violet"
-            />
-          )}
-
-          {!isScanning && scannedText && (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
-              <CompletionBadge
-                title="QR Code Decoded"
-                subtitle={detectPayloadType(scannedText)}
-              />
-              <div className="rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-3.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white break-all select-all">
-                {scannedText}
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleCopyScanned}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-                >
-                  {copiedScanned ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedScanned ? 'Copied!' : 'Copy Decoded Text'}</span>
-                </button>
-                {isSafeWebUrl && (
-                  <a
-                    href={scannedText.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all active:scale-95"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    <span>Open Link</span>
-                  </a>
+                {scanPreviewUrl && (
+                  <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-4 flex items-center justify-center">
+                    <img
+                      src={scanPreviewUrl}
+                      alt="Uploaded QR code preview"
+                      className="max-h-[300px] w-auto rounded-lg object-contain"
+                    />
+                  </div>
                 )}
               </div>
+            )}
+
+            {isScanning && (
+              <ProcessingProgressBar
+                percent={scanProgress.percent}
+                stage={scanProgress.stage}
+                accentColor="violet"
+              />
+            )}
+
+            {!isScanning && scannedText && (
+              <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-3">
+                <CompletionBadge
+                  title="QR Code Decoded"
+                  subtitle={detectPayloadType(scannedText)}
+                />
+                <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-3.5 font-mono text-xs sm:text-sm text-slate-900 dark:text-white break-all select-all">
+                  {scannedText}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyScanned}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                  >
+                    {copiedScanned ? (
+                      <Check className="w-4 h-4" strokeWidth={1.75} />
+                    ) : (
+                      <Copy className="w-4 h-4" strokeWidth={1.75} />
+                    )}
+                    <span>{copiedScanned ? 'Copied!' : 'Copy Decoded Text'}</span>
+                  </button>
+                  {isSafeWebUrl && (
+                    <a
+                      href={scannedText.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm inline-flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-[#182032] transition-all active:scale-[0.98]"
+                    >
+                      <ExternalLink className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Open Link</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Zone 2: Scan Control Dock */}
+          <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+            <div className="space-y-1">
+              <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white tracking-[-0.02em]">
+                Offline QR Decoder
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Inspects multiple pixel scales locally to decode UPI, Wi-Fi, and URLs cleanly.
+              </p>
             </div>
-          )}
+
+            {scanFile && (
+              <button
+                type="button"
+                onClick={() => scanInputRef.current?.click()}
+                disabled={isScanning}
+                className="min-h-[42px] w-full px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182032] transition-all active:scale-[0.98]"
+              >
+                Change QR Image
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={scanFile ? handleScanQrImage : () => scanInputRef.current?.click()}
+              disabled={isScanning}
+              className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm shadow-violet-500/20"
+            >
+              <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+              <span>
+                {!scanFile
+                  ? 'Select QR Image'
+                  : isScanning
+                  ? 'Scanning QR Pixels…'
+                  : 'Scan QR Code'}
+              </span>
+            </button>
+          </div>
         </div>
       )}
 

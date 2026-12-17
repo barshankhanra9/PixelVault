@@ -391,307 +391,317 @@ const ImagesToPdfTool: React.FC<ImagesToPdfToolProps> = ({ onBack }) => {
         }}
       />
 
-      {/* Quality & Framing Card */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-        <div className="space-y-2.5">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-            PDF Output Quality
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {QUALITY_OPTIONS.map((opt) => {
-              const active = qualityTier === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setQualityTier(opt.id)}
-                  className={`min-h-[60px] p-3 rounded-xl border text-left transition-all active:scale-95 ${
-                    active
-                      ? 'border-rose-500 bg-rose-500/12 dark:bg-rose-500/15'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                  }`}
-                >
-                  <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                    {opt.title}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {opt.subtitle}
-                  </div>
-                </button>
-              );
-            })}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Zone 1: Dropzone & Reorderable Page Stage */}
+        <div className="lg:col-span-7 space-y-5">
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
+            }}
+            className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-6 sm:p-7 text-center transition-colors hover:border-rose-500/60 shadow-sm dark:shadow-none"
+          >
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-11 h-11 rounded-[12px] bg-rose-500/[0.12] text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                <Upload className="w-5 h-5" strokeWidth={1.75} />
+              </div>
+              <div>
+                <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
+                  Add photos, certificates, or ID scans
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Reorder or rotate pages here, pick PDF quality in the dock, and export.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+              >
+                <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
+                <span>{items.length > 0 ? 'Add More Images' : 'Add Images'}</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        {qualityTier === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <label
-              htmlFor="pdf-custom-cap"
-              className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
             >
-              Max PDF Size:
-            </label>
-            <input
-              id="pdf-custom-cap"
-              type="number"
-              inputMode="decimal"
-              step={customCapUnit === 'MB' ? '0.5' : '50'}
-              min={customCapUnit === 'MB' ? 0.1 : 50}
-              value={customCapText}
-              onChange={(e) => setCustomCapText(e.target.value)}
-              className="w-24 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
+              {errorMsg}
+            </div>
+          )}
+
+          {isBuilding && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              detail={progressState.detail}
+              accentColor="rose"
             />
-            <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
-              {(['KB', 'MB'] as CapUnit[]).map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  onClick={() => {
-                    setCustomCapUnit(u);
-                    setCustomCapText(u === 'MB' ? '1' : '500');
-                  }}
-                  className={`min-h-[34px] px-2.5 rounded-lg font-mono text-xs font-semibold transition-colors ${
-                    customCapUnit === u
-                      ? 'bg-rose-500 text-white'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {u}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { label: '< 500 KB', val: '500', unit: 'KB' as CapUnit },
-                { label: '< 1 MB', val: '1', unit: 'MB' as CapUnit },
-                { label: '< 2 MB', val: '2', unit: 'MB' as CapUnit },
-              ].map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => {
-                    setCustomCapUnit(p.unit);
-                    setCustomCapText(p.val);
-                  }}
-                  className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono border transition-colors ${
-                    customCapUnit === p.unit && customCapText.trim() === p.val
-                      ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+          )}
 
-        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Page Framing
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setPageLayout('a4')}
-              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                pageLayout === 'a4'
-                  ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                  : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              A4 Portrait (Standard)
-            </button>
-            <button
-              type="button"
-              onClick={() => setPageLayout('fit')}
-              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                pageLayout === 'fit'
-                  ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                  : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              Fit to Image Size
-            </button>
-          </div>
+          {!isBuilding && lastPdfInfo && (
+            <CompletionBadge
+              title={`PDF Downloaded (${lastPdfInfo.pages} ${lastPdfInfo.pages === 1 ? 'page' : 'pages'})`}
+              subtitle={`${formatBytes(lastPdfInfo.bytes)} · Built in ${(lastPdfInfo.durationMs / 1000).toFixed(2)}s`}
+            />
+          )}
+
+          {items.length > 0 && (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-white/[0.08] flex items-center justify-between gap-2">
+                <span className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                  Page Queue ({items.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="min-h-[34px] px-3 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182032] transition-all active:scale-[0.98]"
+                >
+                  Clear All
+                </button>
+              </div>
+              <div className="divide-y divide-[#E2E8F0] dark:divide-white/[0.08]">
+                {items.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    draggable
+                    onDragStart={() => setDragIndex(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (dragIndex !== null && dragIndex !== idx) {
+                        setItems((prev) => {
+                          const copy = [...prev];
+                          const [moved] = copy.splice(dragIndex, 1);
+                          copy.splice(idx, 0, moved);
+                          return copy;
+                        });
+                        setLastPdfInfo(null);
+                      }
+                      setDragIndex(null);
+                    }}
+                    className="p-3 sm:px-4 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing hover:bg-slate-50/70 dark:hover:bg-[#182032]/60 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <GripVertical className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
+                      <span className="font-mono text-xs font-bold text-slate-400 tabular-nums w-5 text-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <div className="w-12 h-14 rounded-lg bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] shrink-0 flex items-center justify-center overflow-hidden">
+                        <img
+                          src={item.previewUrl}
+                          alt={item.file.name}
+                          style={{ transform: `rotate(${item.rotation}deg)` }}
+                          className="max-w-full max-h-full object-contain transition-transform duration-150"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {item.file.name}
+                        </p>
+                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                          {formatBytes(item.file.size)}
+                          {item.rotation !== 0 ? ` · ${item.rotation}°` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => rotateItem(item.id)}
+                        aria-label="Rotate page 90 degrees"
+                        title="Rotate 90°"
+                        className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-all active:scale-[0.98] ${
+                          item.rotation !== 0
+                            ? 'text-rose-600 dark:text-rose-400 bg-rose-500/[0.12] hover:bg-rose-500/20'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032]'
+                        }`}
+                      >
+                        <RotateCw className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveItem(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label="Move page up"
+                        className="min-h-[40px] min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] disabled:opacity-30 flex items-center justify-center transition-all active:scale-[0.98]"
+                      >
+                        <ArrowUp className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveItem(idx, 1)}
+                        disabled={idx === items.length - 1}
+                        aria-label="Move page down"
+                        className="min-h-[40px] min-w-[40px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] disabled:opacity-30 flex items-center justify-center transition-all active:scale-[0.98]"
+                      >
+                        <ArrowDown className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        aria-label="Remove page"
+                        className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-[0.98]"
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
 
-      {/* Dropzone */}
-      <div
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
-        }}
-        className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-6 text-center"
-      >
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-            <Upload className="w-6 h-6" />
+        {/* Zone 2: Control Dock */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+          <div className="space-y-2.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              PDF Output Quality
+            </label>
+            <div className="grid grid-cols-1 gap-2">
+              {QUALITY_OPTIONS.map((opt) => {
+                const active = qualityTier === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setQualityTier(opt.id)}
+                    className={`p-3 rounded-xl border text-left transition-all active:scale-[0.98] ${
+                      active
+                        ? 'border-rose-500 bg-rose-500/[0.12]'
+                        : 'border-[#E2E8F0] dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#182032]'
+                    }`}
+                  >
+                    <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                      {opt.title}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {opt.subtitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div>
-            <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-              Add photos, certificates, or ID scans
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Reorder pages and choose your PDF quality above, then tap Create PDF.
-            </p>
+
+          {qualityTier === 'custom' && (
+            <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <label
+                htmlFor="pdf-custom-cap"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Max PDF Size
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="pdf-custom-cap"
+                  type="number"
+                  inputMode="decimal"
+                  step={customCapUnit === 'MB' ? '0.5' : '50'}
+                  min={customCapUnit === 'MB' ? 0.1 : 50}
+                  value={customCapText}
+                  onChange={(e) => setCustomCapText(e.target.value)}
+                  className="flex-1 min-h-[40px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+                <div className="inline-flex p-0.5 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+                  {(['KB', 'MB'] as CapUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => {
+                        setCustomCapUnit(u);
+                        setCustomCapText(u === 'MB' ? '1' : '500');
+                      }}
+                      className={`min-h-[34px] px-3 rounded-lg font-mono text-xs font-semibold transition-colors ${
+                        customCapUnit === u
+                          ? 'bg-rose-500 text-white'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '< 500 KB', val: '500', unit: 'KB' as CapUnit },
+                  { label: '< 1 MB', val: '1', unit: 'MB' as CapUnit },
+                  { label: '< 2 MB', val: '2', unit: 'MB' as CapUnit },
+                ].map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setCustomCapUnit(p.unit);
+                      setCustomCapText(p.val);
+                    }}
+                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono border transition-colors ${
+                      customCapUnit === p.unit && customCapText.trim() === p.val
+                        ? 'border-rose-500 bg-rose-500/[0.12] text-rose-700 dark:text-rose-300'
+                        : 'border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#182032]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Page Framing
+            </label>
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setPageLayout('a4')}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                  pageLayout === 'a4'
+                    ? 'bg-rose-500 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                A4 Portrait
+              </button>
+              <button
+                type="button"
+                onClick={() => setPageLayout('fit')}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                  pageLayout === 'fit'
+                    ? 'bg-rose-500 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Fit to Image
+              </button>
+            </div>
           </div>
+
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+            onClick={handleCreatePdf}
+            disabled={isBuilding || items.length === 0}
+            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 shadow-sm"
           >
-            <ImagePlus className="w-4 h-4" />
-            <span>{items.length > 0 ? 'Add More Images' : 'Add Images'}</span>
+            <FilePlus2 className="w-4 h-4" strokeWidth={1.75} />
+            <span>
+              {isBuilding
+                ? 'Building PDF…'
+                : items.length === 0
+                ? 'Add Images to Start'
+                : `Create PDF (${items.length} ${items.length === 1 ? 'Page' : 'Pages'})`}
+            </span>
+            {!isBuilding && items.length > 0 && <Download className="w-4 h-4" strokeWidth={1.75} />}
           </button>
         </div>
       </div>
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {isBuilding && (
-        <ProcessingProgressBar
-          percent={progressState.percent}
-          stage={progressState.stage}
-          detail={progressState.detail}
-          accentColor="rose"
-        />
-      )}
-
-      {!isBuilding && lastPdfInfo && (
-        <CompletionBadge
-          title={`PDF Downloaded (${lastPdfInfo.pages} ${lastPdfInfo.pages === 1 ? 'page' : 'pages'})`}
-          subtitle={`${formatBytes(lastPdfInfo.bytes)} · Built in ${(lastPdfInfo.durationMs / 1000).toFixed(2)}s`}
-        />
-      )}
-
-      {/* Reorderable Page List */}
-      {items.length > 0 && (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-            {items.map((item, idx) => (
-              <div
-                key={item.id}
-                draggable
-                onDragStart={() => setDragIndex(idx)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (dragIndex !== null && dragIndex !== idx) {
-                    setItems((prev) => {
-                      const copy = [...prev];
-                      const [moved] = copy.splice(dragIndex, 1);
-                      copy.splice(idx, 0, moved);
-                      return copy;
-                    });
-                    setLastPdfInfo(null);
-                  }
-                  setDragIndex(null);
-                }}
-                className="p-3 sm:px-4 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <GripVertical className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
-                  <span className="font-mono text-xs font-bold text-slate-400 w-5 text-center shrink-0">
-                    {idx + 1}
-                  </span>
-                  <div className="w-12 h-14 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center overflow-hidden">
-                    <img
-                      src={item.previewUrl}
-                      alt={item.file.name}
-                      style={{ transform: `rotate(${item.rotation}deg)` }}
-                      className="max-w-full max-h-full object-contain transition-transform duration-150"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {item.file.name}
-                    </p>
-                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {formatBytes(item.file.size)}
-                      {item.rotation !== 0 ? ` · ${item.rotation}°` : ''}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => rotateItem(item.id)}
-                    aria-label="Rotate page 90 degrees"
-                    title="Rotate 90°"
-                    className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-all active:scale-95 ${
-                      item.rotation !== 0
-                        ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <RotateCw className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveItem(idx, -1)}
-                    disabled={idx === 0}
-                    aria-label="Move page up"
-                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center transition-all active:scale-95"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveItem(idx, 1)}
-                    disabled={idx === items.length - 1}
-                    aria-label="Move page down"
-                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center transition-all active:scale-95"
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeItem(item.id)}
-                    aria-label="Remove page"
-                    className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={clearAll}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
-            >
-              Clear All
-            </button>
-            <button
-              type="button"
-              onClick={handleCreatePdf}
-              disabled={isBuilding}
-              className="min-h-[48px] px-6 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-            >
-              <FilePlus2 className="w-4 h-4" />
-              <span>
-                {isBuilding
-                  ? 'Building PDF…'
-                  : `Create PDF (${items.length} ${items.length === 1 ? 'Page' : 'Pages'})`}
-              </span>
-              {!isBuilding && <Download className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-      )}
     </ToolShell>
   );
 };

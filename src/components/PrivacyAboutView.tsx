@@ -20,7 +20,7 @@ export const PrivacyAboutView: React.FC = () => {
     {
       icon: HardDrive,
       title: 'IndexedDB & Memory Safety',
-      body: 'Your last 5 processed outputs stay inside local IndexedDB only, and temporary object URLs are revoked immediately to prevent RAM spikes on budget phones.',
+      body: 'Your last 10 processed outputs stay inside local IndexedDB only, and temporary object URLs are revoked immediately to prevent RAM spikes on budget phones.',
     },
     {
       icon: WifiOff,
@@ -31,14 +31,14 @@ export const PrivacyAboutView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-5 sm:p-7">
+      <section className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-5 sm:p-7">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4" strokeWidth={1.75} />
               <span>{t.privacyPage.badge}</span>
             </div>
-            <h1 className="font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white">
+            <h1 className="font-display font-bold text-xl sm:text-2xl tracking-[-0.025em] text-slate-900 dark:text-white">
               {t.privacyPage.title}
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -57,10 +57,10 @@ export const PrivacyAboutView: React.FC = () => {
           return (
             <div
               key={item.title}
-              className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-5 space-y-2.5"
+              className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-5 space-y-2.5"
             >
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <Icon className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-[12px] bg-emerald-500/[0.12] text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Icon className="w-5 h-5" strokeWidth={1.75} />
               </div>
               <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
                 {item.title}
@@ -73,10 +73,10 @@ export const PrivacyAboutView: React.FC = () => {
         })}
       </div>
 
-      <section className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-            <Smartphone className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-[12px] bg-slate-100 dark:bg-[#182032] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+            <Smartphone className="w-5 h-5" strokeWidth={1.75} />
           </div>
           <div>
             <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
@@ -87,7 +87,7 @@ export const PrivacyAboutView: React.FC = () => {
             </p>
           </div>
         </div>
-        <span className="text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
           {t.privacyPage.verifyMetric}
         </span>
       </section>

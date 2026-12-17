@@ -8,7 +8,7 @@ import {
   subscribePwaUpdate,
 } from '../utils/pwaUpdater';
 
-const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
+const TRANSITION_EASE = [0.22, 1, 0.36, 1] as const;
 
 export const PwaUpdateToast: React.FC = () => {
   const { t } = useLanguage();
@@ -33,10 +33,10 @@ export const PwaUpdateToast: React.FC = () => {
           initial={{ opacity: 0, y: 16, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12, scale: 0.97 }}
-          transition={{ duration: 0.18, ease: TRANSITION_EASE }}
+          transition={{ duration: 0.22, ease: TRANSITION_EASE }}
           className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md"
         >
-          <div className="rounded-2xl border border-emerald-500/40 bg-slate-900 dark:bg-[#131A2A] text-white shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+          <div className="rounded-2xl border border-emerald-500/35 bg-slate-900 dark:bg-[#111623] text-white shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={handleRefresh}

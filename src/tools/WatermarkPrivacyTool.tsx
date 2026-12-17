@@ -499,56 +499,325 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
       onLoadSample={handleTrySample}
       loadingSample={loadingSample}
     >
-      {/* Privacy & Watermark Controls */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19] p-3.5 cursor-pointer select-none">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Zone 1: Stage (Dropzone + Queue + Preview + Results) */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Dropzone */}
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer.files.length > 0) handleFilesSelected(e.dataTransfer.files);
+            }}
+            className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-6 sm:p-8 text-center transition-colors hover:border-emerald-500/60 shadow-sm dark:shadow-none"
+          >
             <input
-              type="checkbox"
-              checked={stripExif}
-              onChange={(e) => setStripExif(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded accent-emerald-500 shrink-0"
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) handleFilesSelected(e.target.files);
+                e.target.value = '';
+              }}
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span>Strip EXIF &amp; GPS Metadata</span>
+            <div className="flex flex-col items-center gap-3.5 max-w-md mx-auto">
+              <div className="w-12 h-12 rounded-[12px] bg-emerald-500/[0.12] text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Upload className="w-6 h-6" strokeWidth={1.75} />
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Clean Canvas re-encoding removes GPS coordinates, camera model, and hidden tags.
-              </p>
+              <div>
+                <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em]">
+                  Select one or multiple photos to watermark &amp; strip EXIF
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Customize privacy &amp; watermark settings in the dock, then process cleanly.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-emerald-500/20"
+              >
+                <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
+                <span>{queuedPhotos.length > 0 ? 'Add More Photos' : 'Select Photos'}</span>
+              </button>
             </div>
-          </label>
+          </div>
 
-          <label className="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19] p-3.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={enableWatermark}
-              onChange={(e) => setEnableWatermark(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded accent-emerald-500 shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                <Stamp className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span>Stamp Text Watermark</span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Apply custom corner, center, or tiled diagonal text across single or bulk photos.
-              </p>
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+            >
+              {errorMsg}
             </div>
-          </label>
+          )}
+
+          {/* Queued Files */}
+          {queuedPhotos.length > 0 && !isProcessing && (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em]">
+                    Queued Photos (<span className="font-mono tabular-nums">{queuedPhotos.length}</span>)
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Inspect detected metadata below before cleaning &amp; stamping.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Clear Queue</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                {queuedPhotos.map((q) => (
+                  <div
+                    key={q.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={q.previewUrl}
+                        alt={q.file.name}
+                        className="w-11 h-11 rounded-[10px] object-cover bg-slate-200 dark:bg-slate-800 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {q.file.name}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                          {formatBytes(q.file.size)} · {q.metaSummary}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveQueued(q.id)}
+                      aria-label={`Remove ${q.file.name}`}
+                      className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {isProcessing && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              detail={progressState.detail}
+              accentColor="emerald"
+            />
+          )}
+
+          {!isProcessing && results.length > 0 && (
+            <div className="space-y-5">
+              {/* Summary Bar */}
+              <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-2">
+                  {durationMs !== null && (
+                    <CompletionBadge
+                      title={
+                        stripExif && enableWatermark
+                          ? 'EXIF Stripped & Watermarked'
+                          : stripExif
+                          ? 'EXIF & GPS Stripped Clean'
+                          : 'Watermark Applied'
+                      }
+                      subtitle={`${results.length} ${
+                        results.length === 1 ? 'photo' : 'photos'
+                      } in ${(durationMs / 1000).toFixed(2)}s${
+                        cleanedExifCount > 0 ? ` · ${cleanedExifCount} had metadata removed` : ''
+                      }`}
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {results.length === 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSingle(results[0])}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                    >
+                      <Download className="w-4 h-4" strokeWidth={1.75} />
+                      <span>Download</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleDownloadZip}
+                      disabled={isZipping}
+                      className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60"
+                    >
+                      <Archive className="w-4 h-4" strokeWidth={1.75} />
+                      <span>{isZipping ? 'Creating ZIP…' : `Download All (${results.length} .ZIP)`}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Selected Preview + Metadata Report */}
+              {selectedItem && (
+                <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em] truncate">
+                      Preview: {selectedItem.file.name}
+                    </h2>
+                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {selectedItem.width}×{selectedItem.height} · {formatBytes(selectedItem.outputBlob.size)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-3">
+                      <span className="font-semibold text-slate-500 dark:text-slate-400 block">
+                        Original File Metadata
+                      </span>
+                      <span className="font-mono text-slate-800 dark:text-slate-200 mt-1 block">
+                        {selectedItem.beforeMeta.summary}
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] p-3">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                        <span>Processed Output</span>
+                      </span>
+                      <span className="font-mono text-emerald-800 dark:text-emerald-200 mt-1 block">
+                        {selectedItem.afterMeta.markerCount === 0
+                          ? '0 EXIF / GPS / XMP tags · Privacy Verified'
+                          : selectedItem.afterMeta.summary}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-3 flex items-center justify-center overflow-hidden max-h-[440px]">
+                    <img
+                      src={selectedItem.previewUrl}
+                      alt={`Processed preview of ${selectedItem.file.name}`}
+                      className="max-h-[400px] w-auto object-contain rounded-lg"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Batch Queue List */}
+              {results.length > 1 && (
+                <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none divide-y divide-[#E2E8F0] dark:divide-white/[0.08] overflow-hidden">
+                  {results.map((item) => {
+                    const active = selectedItem?.id === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`p-3.5 sm:px-5 flex items-center justify-between gap-3 transition-colors ${
+                          active ? 'bg-emerald-500/[0.06]' : 'hover:bg-[#F8FAFC] dark:hover:bg-[#182032]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(item.id)}
+                          className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                        >
+                          <img
+                            src={item.previewUrl}
+                            alt={item.file.name}
+                            className="w-11 h-11 rounded-[10px] object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              {item.file.name}
+                            </p>
+                            <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 truncate">
+                              {formatBytes(item.outputBlob.size)} · {item.beforeMeta.markerCount > 0 ? 'EXIF Removed' : 'Clean'}
+                            </p>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSingle(item)}
+                          aria-label={`Download ${item.file.name}`}
+                          className="min-h-[42px] min-w-[42px] rounded-xl bg-[#F8FAFC] dark:bg-[#182032] border border-[#E2E8F0] dark:border-white/[0.08] hover:bg-emerald-500 hover:border-emerald-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-[0.98] shrink-0"
+                        >
+                          <Download className="w-4 h-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {enableWatermark && (
-          <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Zone 2: Control Dock */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-1 gap-2.5">
+            <label className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={stripExif}
+                onChange={(e) => setStripExif(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded accent-emerald-500 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                  <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={1.75} />
+                  <span>Strip EXIF &amp; GPS Metadata</span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Removes GPS coordinates, camera model, and hidden tags.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={enableWatermark}
+                onChange={(e) => setEnableWatermark(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded accent-emerald-500 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                  <Stamp className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={1.75} />
+                  <span>Stamp Text Watermark</span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Apply corner, center, or tiled diagonal text across photos.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          {enableWatermark && (
+            <div className="space-y-4 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <div className="space-y-2">
                 <label
                   htmlFor="wm-text-input"
-                  className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
                   Watermark Text
                 </label>
+                <input
+                  id="wm-text-input"
+                  type="text"
+                  value={watermarkText}
+                  onChange={(e) => setWatermarkText(e.target.value)}
+                  placeholder="Enter watermark text…"
+                  maxLength={80}
+                  className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
                 <div className="flex flex-wrap items-center gap-1.5">
                   {['FOR KYC ONLY', 'CONFIDENTIAL', 'DO NOT COPY', '© PixelVault'].map((chip) => (
                     <button
@@ -557,8 +826,8 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
                       onClick={() => setWatermarkText(chip)}
                       className={`min-h-[30px] px-2.5 py-0.5 rounded-lg text-[11px] font-medium border transition-colors ${
                         watermarkText === chip
-                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'border-emerald-500 bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-300'
+                          : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#182032]'
                       }`}
                     >
                       {chip}
@@ -566,76 +835,65 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
                   ))}
                 </div>
               </div>
-              <input
-                id="wm-text-input"
-                type="text"
-                value={watermarkText}
-                onChange={(e) => setWatermarkText(e.target.value)}
-                placeholder="Enter watermark text…"
-                maxLength={80}
-                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="wm-opacity" className="font-medium text-slate-700 dark:text-slate-300">
-                    Opacity
-                  </label>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    {opacityPct}%
-                  </span>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="wm-opacity" className="font-medium text-slate-700 dark:text-slate-300">
+                      Opacity
+                    </label>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {opacityPct}%
+                    </span>
+                  </div>
+                  <input
+                    id="wm-opacity"
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={opacityPct}
+                    onChange={(e) => setOpacityPct(Number(e.target.value))}
+                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                  />
                 </div>
-                <input
-                  id="wm-opacity"
-                  type="range"
-                  min={10}
-                  max={100}
-                  step={5}
-                  value={opacityPct}
-                  onChange={(e) => setOpacityPct(Number(e.target.value))}
-                  className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                />
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="wm-size" className="font-medium text-slate-700 dark:text-slate-300">
+                      Text Size
+                    </label>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {sizeScale}/10
+                    </span>
+                  </div>
+                  <input
+                    id="wm-size"
+                    type="range"
+                    min={1}
+                    max={10}
+                    step={1}
+                    value={sizeScale}
+                    onChange={(e) => setSizeScale(Number(e.target.value))}
+                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                  />
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="wm-size" className="font-medium text-slate-700 dark:text-slate-300">
-                    Text Size
-                  </label>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    {sizeScale} / 10
-                  </span>
-                </div>
-                <input
-                  id="wm-size"
-                  type="range"
-                  min={1}
-                  max={10}
-                  step={1}
-                  value={sizeScale}
-                  onChange={(e) => setSizeScale(Number(e.target.value))}
-                  className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Position
                 </span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   {POSITION_OPTIONS.map((pos) => (
                     <button
                       key={pos.id}
                       type="button"
                       onClick={() => setPosition(pos.id)}
-                      className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-medium border transition-all active:scale-95 ${
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium border transition-all active:scale-[0.98] ${
                         position === pos.id
                           ? 'border-emerald-500 bg-emerald-500 text-slate-950 font-semibold'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#182032]'
                       }`}
                     >
                       {pos.label}
@@ -648,16 +906,16 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
                 <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Text Color
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {WATERMARK_COLORS.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => setColorId(c.id)}
-                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+                      className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 transition-all active:scale-[0.98] ${
                         colorId === c.id
-                          ? 'border-emerald-500 bg-emerald-500/15 text-slate-900 dark:text-white'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'border-emerald-500 bg-emerald-500/[0.12] text-slate-900 dark:text-white'
+                          : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#182032]'
                       }`}
                     >
                       <span
@@ -670,319 +928,68 @@ const WatermarkPrivacyTool: React.FC<WatermarkPrivacyToolProps> = ({ onBack }) =
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Output Format Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <label htmlFor="wm-format" className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Output Format:
-            </label>
-            <select
-              id="wm-format"
-              value={outputFormat}
-              onChange={(e) => setOutputFormat(e.target.value as OutputFormat)}
-              className="min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            >
-              <option value="auto">Same as Original</option>
-              <option value="image/jpeg">JPG</option>
-              <option value="image/png">PNG</option>
-              <option value="image/webp">WebP</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <label htmlFor="wm-quality" className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              Quality: <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">{quality}%</span>
-            </label>
-            <input
-              id="wm-quality"
-              type="range"
-              min={50}
-              max={100}
-              step={2}
-              value={quality}
-              onChange={(e) => setQuality(Number(e.target.value))}
-              className="pv-slider w-28 sm:w-36 bg-slate-200 dark:bg-slate-800"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Dropzone */}
-      <div
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          if (e.dataTransfer.files.length > 0) handleFilesSelected(e.dataTransfer.files);
-        }}
-        className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-6 text-center transition-colors hover:border-emerald-500/60"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files) handleFilesSelected(e.target.files);
-            e.target.value = '';
-          }}
-        />
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <Upload className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-              Select one or multiple photos to watermark &amp; strip EXIF
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Customize watermark &amp; privacy toggles above, then tap Apply Privacy &amp; Watermark.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-          >
-            <ImagePlus className="w-4 h-4" />
-            <span>{queuedPhotos.length > 0 ? 'Add More Photos' : 'Select Photos'}</span>
-          </button>
-        </div>
-      </div>
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Queued Files & Explicit Start Button */}
-      {queuedPhotos.length > 0 && !isProcessing && (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                Queued Photos ({queuedPhotos.length})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Inspect detected metadata below and click Start to clean &amp; watermark.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleClearAll}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-all active:scale-95"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear Queue</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
-            {queuedPhotos.map((q) => (
-              <div
-                key={q.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-2.5"
+          {/* Output Format Row */}
+          <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08] items-center">
+            <div className="space-y-1">
+              <label htmlFor="wm-format" className="block text-xs font-medium text-slate-500 dark:text-slate-400">
+                Output Format
+              </label>
+              <select
+                id="wm-format"
+                value={outputFormat}
+                onChange={(e) => setOutputFormat(e.target.value as OutputFormat)}
+                className="w-full min-h-[38px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-1 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={q.previewUrl}
-                    alt={q.file.name}
-                    className="w-11 h-11 rounded-lg object-cover bg-slate-200 dark:bg-slate-800 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {q.file.name}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {formatBytes(q.file.size)} · {q.metaSummary}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveQueued(q.id)}
-                  aria-label={`Remove ${q.file.name}`}
-                  className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors shrink-0"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <option value="auto">Same as Original</option>
+                <option value="image/jpeg">JPG</option>
+                <option value="image/png">PNG</option>
+                <option value="image/webp">WebP</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="wm-quality" className="font-medium text-slate-500 dark:text-slate-400">
+                  Quality
+                </label>
+                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {quality}%
+                </span>
               </div>
-            ))}
+              <input
+                id="wm-quality"
+                type="range"
+                min={50}
+                max={100}
+                step={2}
+                value={quality}
+                onChange={(e) => setQuality(Number(e.target.value))}
+                className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+              />
+            </div>
           </div>
 
           <button
             type="button"
-            onClick={handleStartProcessing}
-            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
+            onClick={queuedPhotos.length > 0 ? handleStartProcessing : () => fileInputRef.current?.click()}
+            disabled={isProcessing}
+            className="min-h-[48px] w-full px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm shadow-emerald-500/20"
           >
-            <Play className="w-4 h-4 fill-current" />
+            <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
             <span>
-              {results.length > 0
+              {queuedPhotos.length === 0
+                ? 'Select Photos to Start'
+                : isProcessing
+                ? 'Processing Photos…'
+                : results.length > 0
                 ? `Re-Process ${queuedPhotos.length} ${queuedPhotos.length === 1 ? 'Photo' : 'Photos'}`
-                : `Apply Privacy & Watermark (${queuedPhotos.length} ${
-                    queuedPhotos.length === 1 ? 'Photo' : 'Photos'
-                  })`}
+                : `Apply Privacy & Watermark (${queuedPhotos.length})`}
             </span>
           </button>
         </div>
-      )}
-
-      {isProcessing && (
-        <ProcessingProgressBar
-          percent={progressState.percent}
-          stage={progressState.stage}
-          detail={progressState.detail}
-          accentColor="emerald"
-        />
-      )}
-
-      {!isProcessing && results.length > 0 && (
-        <div className="space-y-5">
-          {/* Summary Bar */}
-          <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-2">
-              {durationMs !== null && (
-                <CompletionBadge
-                  title={
-                    stripExif && enableWatermark
-                      ? 'EXIF Stripped & Watermarked'
-                      : stripExif
-                      ? 'EXIF & GPS Stripped Clean'
-                      : 'Watermark Applied'
-                  }
-                  subtitle={`${results.length} ${
-                    results.length === 1 ? 'photo' : 'photos'
-                  } in ${(durationMs / 1000).toFixed(2)}s${
-                    cleanedExifCount > 0 ? ` · ${cleanedExifCount} had metadata removed` : ''
-                  }`}
-                />
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {results.length === 1 ? (
-                <button
-                  type="button"
-                  onClick={() => handleDownloadSingle(results[0])}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleDownloadZip}
-                  disabled={isZipping}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Archive className="w-4 h-4" />
-                  <span>{isZipping ? 'Creating ZIP…' : `Download All (${results.length} .ZIP)`}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Selected Preview + Metadata Report */}
-          {selectedItem && (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
-                  Preview: {selectedItem.file.name}
-                </h2>
-                <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {selectedItem.width}×{selectedItem.height} · {formatBytes(selectedItem.outputBlob.size)}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-3">
-                  <span className="font-semibold text-slate-500 dark:text-slate-400 block">
-                    Original File Metadata
-                  </span>
-                  <span className="font-mono text-slate-800 dark:text-slate-200 mt-1 block">
-                    {selectedItem.beforeMeta.summary}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Processed Output</span>
-                  </span>
-                  <span className="font-mono text-emerald-800 dark:text-emerald-200 mt-1 block">
-                    {selectedItem.afterMeta.markerCount === 0
-                      ? '0 EXIF / GPS / XMP tags · Privacy Verified'
-                      : selectedItem.afterMeta.summary}
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] p-3 flex items-center justify-center overflow-hidden max-h-[440px]">
-                <img
-                  src={selectedItem.previewUrl}
-                  alt={`Processed preview of ${selectedItem.file.name}`}
-                  className="max-h-[400px] w-auto object-contain rounded-lg"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Batch Queue List */}
-          {results.length > 1 && (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-              {results.map((item) => {
-                const active = selectedItem?.id === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-3.5 sm:px-5 flex items-center justify-between gap-3 transition-colors ${
-                      active ? 'bg-emerald-500/5' : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left"
-                    >
-                      <img
-                        src={item.previewUrl}
-                        alt={item.file.name}
-                        className="w-11 h-11 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                          {item.file.name}
-                        </p>
-                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 truncate">
-                          {formatBytes(item.outputBlob.size)} · {item.beforeMeta.markerCount > 0 ? 'EXIF Removed' : 'Clean'}
-                        </p>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSingle(item)}
-                        aria-label={`Download ${item.file.name}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      </div>
     </ToolShell>
   );
 };

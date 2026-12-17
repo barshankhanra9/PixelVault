@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Download, ImagePlus, Play, Sparkles, Upload } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
 import { ProcessingProgressBar } from '../components/ProcessingProgressBar';
@@ -278,7 +279,7 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
         if (!ctx) throw new Error('Canvas 2D context unavailable.');
 
         if (outputMime === 'image/jpeg') {
-          ctx.fillStyle = '#0B0F19';
+          ctx.fillStyle = '#090D16';
           ctx.fillRect(0, 0, targetW, targetH);
         }
 
@@ -416,319 +417,43 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
             const f = e.dataTransfer.files?.[0];
             if (f) handleLoadFile(f);
           }}
-          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center"
+          className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-8 sm:p-12 text-center shadow-sm dark:shadow-none transition-colors hover:border-violet-500/60"
         >
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
-              <Upload className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-3.5 max-w-md mx-auto">
+            <div className="w-12 h-12 rounded-[12px] bg-violet-500/[0.12] text-violet-600 dark:text-violet-400 flex items-center justify-center">
+              <Upload className="w-6 h-6" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+              <p className="font-display font-semibold text-base text-slate-900 dark:text-white tracking-[-0.02em]">
                 Upload an image to crop or convert
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 Configure aspect ratio, backdrop blur, and output format before generating.
               </p>
             </div>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-violet-500/20"
             >
-              <ImagePlus className="w-4 h-4" />
+              <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
               <span>Choose Image</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          {isProcessing && (
-            <ProcessingProgressBar
-              percent={progressState.percent}
-              stage={progressState.stage}
-              accentColor="violet"
-            />
-          )}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Zone 1: Preview Stage */}
+          <div className="lg:col-span-7 space-y-5">
+            {isProcessing && (
+              <ProcessingProgressBar
+                percent={progressState.percent}
+                stage={progressState.stage}
+                accentColor="violet"
+              />
+            )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Controls Column */}
-            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
-              <div className="space-y-2.5">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Aspect Ratio Preset
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
-                  {ASPECT_PRESETS.map((preset) => {
-                    const active = preset.id === presetId;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setPresetId(preset.id)}
-                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all active:scale-95 ${
-                          active
-                            ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        <div className="text-xs font-semibold">{preset.label}</div>
-                        <div className="font-mono text-[11px] opacity-75">{preset.ratioLabel}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {presetId !== 'original' && (
-                <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-violet-500" />
-                        <span>No-Crop Full Photo Frame</span>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Keep 100% of your photo visible over blur or solid colors
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={noCropBlur}
-                      onClick={() => setNoCropBlur((v) => !v)}
-                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                        noCropBlur ? 'bg-violet-500' : 'bg-slate-300 dark:bg-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                          noCropBlur ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  {noCropBlur ? (
-                    <div className="space-y-3">
-                      <div className="space-y-1.5">
-                        <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                          Background Fill
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setBackdropMode('blur')}
-                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                              backdropMode === 'blur'
-                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            Blurred
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBackdropMode('white')}
-                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                              backdropMode === 'white'
-                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            <span className="w-3 h-3 rounded-full bg-white border border-slate-300 shrink-0" />
-                            <span>Pure White</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBackdropMode('black')}
-                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                              backdropMode === 'black'
-                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            <span className="w-3 h-3 rounded-full bg-black border border-slate-600 shrink-0" />
-                            <span>Pitch Black</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBackdropMode('dominant')}
-                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                              backdropMode === 'dominant'
-                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            <span
-                              className="w-3 h-3 rounded-full border border-slate-400/60 shrink-0"
-                              style={{ backgroundColor: dominantColor }}
-                            />
-                            <span>Auto Color</span>
-                          </button>
-                          <label
-                            className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all sm:col-span-2 ${
-                              backdropMode === 'custom'
-                                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            <input
-                              type="color"
-                              value={customBgColor}
-                              onChange={(e) => {
-                                setCustomBgColor(e.target.value);
-                                setBackdropMode('custom');
-                              }}
-                              aria-label="Custom background color picker"
-                              className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer shrink-0"
-                            />
-                            <span>Custom</span>
-                            <span className="font-mono text-[10px] opacity-75 uppercase">
-                              {customBgColor}
-                            </span>
-                          </label>
-                        </div>
-                      </div>
-
-                      {backdropMode === 'blur' && (
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                            <span>Backdrop Blur</span>
-                            <span className="font-mono tabular-nums">{blurAmount}px</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={8}
-                            max={44}
-                            value={blurAmount}
-                            onChange={(e) => setBlurAmount(Number(e.target.value))}
-                            className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                          <span>Pan X</span>
-                          <span className="font-mono tabular-nums">{panX}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={-100}
-                          max={100}
-                          value={panX}
-                          onChange={(e) => setPanX(Number(e.target.value))}
-                          className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                          <span>Pan Y</span>
-                          <span className="font-mono tabular-nums">{panY}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={-100}
-                          max={100}
-                          value={panY}
-                          onChange={(e) => setPanY(Number(e.target.value))}
-                          className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Convert Output Format
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { mime: 'image/jpeg', label: 'JPG' },
-                      { mime: 'image/png', label: 'PNG' },
-                      { mime: 'image/webp', label: 'WebP' },
-                    ] as const
-                  ).map((fmt) => (
-                    <button
-                      key={fmt.mime}
-                      type="button"
-                      onClick={() => setOutputMime(fmt.mime)}
-                      className={`min-h-[40px] rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                        outputMime === fmt.mime
-                          ? 'border-violet-500 bg-violet-500 text-white'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {fmt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {outputMime !== 'image/png' && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
-                      <span>Export Quality</span>
-                      <span className="font-mono tabular-nums">{quality}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={40}
-                      max={100}
-                      value={quality}
-                      onChange={(e) => setQuality(Number(e.target.value))}
-                      className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={renderOutput}
-                  disabled={isProcessing}
-                  className="min-h-[48px] w-full rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>
-                    {isProcessing
-                      ? 'Rendering Frame…'
-                      : outputBlob
-                      ? 'Re-Apply Crop & Convert'
-                      : 'Apply Crop & Convert'}
-                  </span>
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[44px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95"
-                  >
-                    Replace Image
-                  </button>
-                  {outputBlob && (
-                    <button
-                      type="button"
-                      onClick={handleDownload}
-                      disabled={isProcessing}
-                      className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Download</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Preview Column */}
-            <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {justCompletedMs !== null && !isProcessing ? (
                   <CompletionBadge
@@ -747,13 +472,299 @@ const SocialCropperTool: React.FC<SocialCropperToolProps> = ({ onBack }) => {
                 </span>
               </div>
 
-              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-center min-h-[300px] sm:min-h-[380px]">
+              <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-3 flex items-center justify-center min-h-[300px] sm:min-h-[380px]">
                 {(previewUrl || sourcePreviewUrl) && (
                   <img
                     src={previewUrl ?? sourcePreviewUrl ?? undefined}
                     alt="Social crop preview"
                     className="max-h-[420px] w-auto rounded-lg object-contain shadow-md"
                   />
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Zone 2: Control Dock */}
+          <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+            <div className="space-y-2.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Aspect Ratio Preset
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
+                {ASPECT_PRESETS.map((preset) => {
+                  const active = preset.id === presetId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setPresetId(preset.id)}
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all active:scale-[0.98] ${
+                        active
+                          ? 'border-violet-500 bg-violet-500/[0.12] text-violet-700 dark:text-violet-300'
+                          : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] hover:bg-slate-100 dark:hover:bg-[#182032] text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{preset.label}</div>
+                      <div className="font-mono text-[11px] opacity-75 tabular-nums">{preset.ratioLabel}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {presetId !== 'original' && (
+              <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-violet-500" strokeWidth={1.75} />
+                      <span>No-Crop Full Photo Frame</span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Keep 100% of your photo visible over blur or solid colors
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={noCropBlur}
+                    onClick={() => setNoCropBlur((v) => !v)}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                      noCropBlur ? 'bg-violet-500' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        noCropBlur ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {noCropBlur ? (
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Background Fill
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setBackdropMode('blur')}
+                          className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all active:scale-[0.98] ${
+                            backdropMode === 'blur'
+                              ? 'border-violet-500 bg-violet-500/[0.12] text-violet-700 dark:text-violet-300'
+                              : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          Blurred
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBackdropMode('white')}
+                          className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                            backdropMode === 'white'
+                              ? 'border-violet-500 bg-violet-500/[0.12] text-violet-700 dark:text-violet-300'
+                              : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="w-3 h-3 rounded-full bg-white border border-slate-300 shrink-0" />
+                          <span>Pure White</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBackdropMode('black')}
+                          className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                            backdropMode === 'black'
+                              ? 'border-violet-500 bg-violet-500/[0.12] text-violet-700 dark:text-violet-300'
+                              : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="w-3 h-3 rounded-full bg-black border border-slate-600 shrink-0" />
+                          <span>Pitch Black</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBackdropMode('dominant')}
+                          className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                            backdropMode === 'dominant'
+                              ? 'border-violet-500 bg-violet-500/[0.12] text-violet-700 dark:text-violet-300'
+                              : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span
+                            className="w-3 h-3 rounded-full border border-slate-400/60 shrink-0"
+                            style={{ backgroundColor: dominantColor }}
+                          />
+                          <span>Auto Color</span>
+                        </button>
+                        <label
+                          className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all sm:col-span-2 ${
+                            backdropMode === 'custom'
+                              ? 'border-violet-500 bg-violet-500/[0.12] text-violet-700 dark:text-violet-300'
+                              : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <input
+                            type="color"
+                            value={customBgColor}
+                            onChange={(e) => {
+                              setCustomBgColor(e.target.value);
+                              setBackdropMode('custom');
+                            }}
+                            aria-label="Custom background color picker"
+                            className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer shrink-0"
+                          />
+                          <span>Custom</span>
+                          <span className="font-mono text-[10px] opacity-75 uppercase">
+                            {customBgColor}
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {backdropMode === 'blur' && (
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                          <span>Backdrop Blur</span>
+                          <span className="font-mono tabular-nums">{blurAmount}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={8}
+                          max={44}
+                          value={blurAmount}
+                          onChange={(e) => setBlurAmount(Number(e.target.value))}
+                          className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                        <span>Pan X</span>
+                        <span className="font-mono tabular-nums">{panX}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-100}
+                        max={100}
+                        value={panX}
+                        onChange={(e) => setPanX(Number(e.target.value))}
+                        className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                        <span>Pan Y</span>
+                        <span className="font-mono tabular-nums">{panY}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-100}
+                        max={100}
+                        value={panY}
+                        onChange={(e) => setPanY(Number(e.target.value))}
+                        className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Convert Output Format
+              </label>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+                {(
+                  [
+                    { mime: 'image/jpeg' as OutputMime, label: 'JPG' },
+                    { mime: 'image/png' as OutputMime, label: 'PNG' },
+                    { mime: 'image/webp' as OutputMime, label: 'WebP' },
+                  ] as const
+                ).map((fmt) => {
+                  const active = outputMime === fmt.mime;
+                  return (
+                    <button
+                      key={fmt.mime}
+                      type="button"
+                      onClick={() => setOutputMime(fmt.mime)}
+                      className={`relative min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                        active
+                          ? 'text-white'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="social-format-pill"
+                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                          className="absolute inset-0 rounded-lg bg-violet-500 shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{fmt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {outputMime !== 'image/png' && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                    <span>Export Quality</span>
+                    <span className="font-mono tabular-nums">{quality}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={40}
+                    max={100}
+                    value={quality}
+                    onChange={(e) => setQuality(Number(e.target.value))}
+                    className="pv-slider w-full bg-slate-200 dark:bg-slate-800"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={renderOutput}
+                disabled={isProcessing}
+                className="min-h-[48px] w-full rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm shadow-violet-500/20"
+              >
+                <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+                <span>
+                  {isProcessing
+                    ? 'Rendering Frame…'
+                    : outputBlob
+                    ? 'Re-Apply Crop & Convert'
+                    : 'Apply Crop & Convert'}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] flex-1 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182032] transition-all active:scale-[0.98]"
+                >
+                  Replace Image
+                </button>
+                {outputBlob && (
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    disabled={isProcessing}
+                    className="min-h-[44px] flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60"
+                  >
+                    <Download className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Download</span>
+                  </button>
                 )}
               </div>
             </div>

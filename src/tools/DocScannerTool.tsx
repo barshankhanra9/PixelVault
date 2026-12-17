@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PDFDocument } from 'pdf-lib';
+import { motion } from 'motion/react';
 import {
   Download,
   ImagePlus,
@@ -719,41 +720,41 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
             const f = e.dataTransfer.files?.[0];
             if (f) handleLoadFile(f);
           }}
-          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center"
+          className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-8 sm:p-12 text-center shadow-sm dark:shadow-none transition-colors hover:border-amber-500/60"
         >
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <ScanLine className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-3.5 max-w-md mx-auto">
+            <div className="w-12 h-12 rounded-[12px] bg-amber-500/[0.12] text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <ScanLine className="w-6 h-6" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+              <p className="font-display font-semibold text-base text-slate-900 dark:text-white tracking-[-0.02em]">
                 Upload a photo of notes, receipts, or forms
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 Adjust the 4 document corners and enhancement filter before generating your scan.
               </p>
             </div>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-amber-500/20"
             >
-              <ImagePlus className="w-4 h-4" />
+              <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
               <span>Select Document Photo</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left: Interactive 4-Corner Perspective Cropper */}
-            <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Zone 1: Stage (4-Corner Interactive Cropper + Progress + Output Scan) */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em]">
                     Drag 4 Corners to Align Page
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                     {sourceDims.w}×{sourceDims.h} px · {formatBytes(sourceFile.size)}
                   </p>
                 </div>
@@ -761,23 +762,23 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
                   <button
                     type="button"
                     onClick={() => setCorners(DEFAULT_CORNERS)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Reset</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Change</span>
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-xl bg-slate-950 p-2 flex items-center justify-center overflow-visible">
+              <div className="rounded-xl bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-2.5 flex items-center justify-center overflow-visible">
                 <div
                   ref={stageRef}
                   onPointerMove={(e) => updateCornerFromPointer(e.clientX, e.clientY)}
@@ -836,7 +837,7 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
                             ? 'translate(-50%, 28px)'
                             : 'translate(-50%, calc(-100% - 28px))',
                       }}
-                      className="pointer-events-none absolute z-30 w-[110px] h-[110px] rounded-full border-[3px] border-amber-400 shadow-2xl bg-slate-950 overflow-hidden"
+                      className="pointer-events-none absolute z-30 w-[110px] h-[110px] rounded-full border-[3px] border-amber-400 shadow-2xl bg-[#090D16] overflow-hidden"
                     >
                       <canvas
                         ref={loupeCanvasRef}
@@ -844,7 +845,7 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
                         height={220}
                         className="w-full h-full block"
                       />
-                      <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/80 font-mono text-[9px] font-bold text-amber-300">
+                      <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#090D16]/80 font-mono text-[9px] font-bold text-amber-300 tabular-nums">
                         2.5×
                       </span>
                     </div>
@@ -853,153 +854,163 @@ const DocScannerTool: React.FC<DocScannerToolProps> = ({ onBack }) => {
               </div>
             </div>
 
-            {/* Right: Filter, Quality & Action Controls */}
-            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Enhancement Filter
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: 'original', label: 'Original', desc: 'Warp only' },
-                      { id: 'magic-color', label: 'Magic Color', desc: 'Bright paper + ink' },
-                      { id: 'crisp-bw', label: 'Crisp B&W', desc: 'Pure white + black' },
-                      { id: 'grayscale', label: 'Grayscale', desc: 'Clean mono scan' },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setFilterMode(f.id)}
-                      className={`min-h-[54px] p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
-                        filterMode === f.id
-                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{f.label}</div>
-                      <div className="text-[11px] opacity-75">{f.desc}</div>
-                    </button>
-                  ))}
+            {isProcessing && (
+              <ProcessingProgressBar
+                percent={progressState.percent}
+                stage={progressState.stage}
+                accentColor="amber"
+              />
+            )}
+
+            {!isProcessing && resultBlob && resultPreviewUrl && (
+              <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    {durationMs !== null && (
+                      <CompletionBadge
+                        title="Document Scan Ready"
+                        subtitle={`${resultDims.w}×${resultDims.h} px · ${formatBytes(
+                          resultBlob.size
+                        )} · ${(durationMs / 1000).toFixed(2)}s`}
+                      />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="min-h-[46px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                  >
+                    <Download className="w-4 h-4" strokeWidth={1.75} />
+                    <span>Download {exportFormat.toUpperCase()}</span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-4 flex items-center justify-center">
+                  <img
+                    src={resultPreviewUrl}
+                    alt="Scanned document output"
+                    className="max-h-[460px] w-auto rounded-md shadow-md"
+                  />
                 </div>
               </div>
+            )}
+          </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Scan Quality
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: 'original', label: 'Original', desc: '100% Full Res' },
-                      { id: 'high', label: 'High', desc: '2800px · 94%' },
-                      { id: 'print', label: 'Print', desc: '2200px · 88%' },
-                      { id: 'compact', label: 'Compact', desc: '1500px · 74%' },
-                    ] as const
-                  ).map((q) => (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setScanQuality(q.id)}
-                      className={`min-h-[48px] px-2 py-2 rounded-xl border text-center transition-all active:scale-95 ${
-                        scanQuality === q.id
-                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{q.label}</div>
-                      <div className="font-mono text-[10px] opacity-75">{q.desc}</div>
-                    </button>
-                  ))}
-                </div>
+          {/* Zone 2: Control Dock */}
+          <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Enhancement Filter
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: 'original', label: 'Original', desc: 'Warp only' },
+                    { id: 'magic-color', label: 'Magic Color', desc: 'Bright paper + ink' },
+                    { id: 'crisp-bw', label: 'Crisp B&W', desc: 'Pure white + black' },
+                    { id: 'grayscale', label: 'Grayscale', desc: 'Clean mono scan' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilterMode(f.id)}
+                    className={`min-h-[54px] p-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+                      filterMode === f.id
+                        ? 'border-amber-500 bg-amber-500/[0.12] text-amber-700 dark:text-amber-300'
+                        : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032]'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{f.label}</div>
+                    <div className="text-[11px] opacity-75">{f.desc}</div>
+                  </button>
+                ))}
               </div>
+            </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Export Format
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: 'jpg', label: 'High-Res JPG' },
-                      { id: 'pdf', label: 'A4 Scanned PDF' },
-                    ] as const
-                  ).map((fmt) => (
+            <div className="space-y-2 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Scan Quality
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: 'original', label: 'Original', desc: '100% Full Res' },
+                    { id: 'high', label: 'High', desc: '2800px · 94%' },
+                    { id: 'print', label: 'Print', desc: '2200px · 88%' },
+                    { id: 'compact', label: 'Compact', desc: '1500px · 74%' },
+                  ] as const
+                ).map((q) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setScanQuality(q.id)}
+                    className={`min-h-[48px] px-2 py-2 rounded-xl border text-center transition-all active:scale-[0.98] ${
+                      scanQuality === q.id
+                        ? 'border-amber-500 bg-amber-500/[0.12] text-amber-700 dark:text-amber-300'
+                        : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032]'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{q.label}</div>
+                    <div className="font-mono text-[10px] opacity-75 tabular-nums">{q.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Export Format
+              </label>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+                {(
+                  [
+                    { id: 'jpg' as ExportFormat, label: 'High-Res JPG' },
+                    { id: 'pdf' as ExportFormat, label: 'A4 Scanned PDF' },
+                  ] as const
+                ).map((fmt) => {
+                  const active = exportFormat === fmt.id;
+                  return (
                     <button
                       key={fmt.id}
                       type="button"
                       onClick={() => setExportFormat(fmt.id)}
-                      className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                        exportFormat === fmt.id
-                          ? 'border-amber-500 bg-amber-500 text-slate-950 font-bold'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                      className={`relative min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                        active
+                          ? 'text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      {fmt.label}
+                      {active && (
+                        <motion.span
+                          layoutId="doc-export-pill"
+                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                          className="absolute inset-0 rounded-lg bg-amber-500 shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{fmt.label}</span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-
-              <button
-                type="button"
-                onClick={handleGenerateScan}
-                disabled={isProcessing}
-                className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>
-                  {isProcessing
-                    ? 'Generating Scan…'
-                    : resultBlob
-                    ? 'Regenerate Scan'
-                    : 'Generate Scan'}
-                </span>
-              </button>
             </div>
+
+            <button
+              type="button"
+              onClick={handleGenerateScan}
+              disabled={isProcessing}
+              className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm shadow-amber-500/20"
+            >
+              <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+              <span>
+                {isProcessing
+                  ? 'Generating Scan…'
+                  : resultBlob
+                  ? 'Regenerate Scan'
+                  : 'Generate Scan'}
+              </span>
+            </button>
           </div>
-
-          {isProcessing && (
-            <ProcessingProgressBar
-              percent={progressState.percent}
-              stage={progressState.stage}
-              accentColor="amber"
-            />
-          )}
-
-          {!isProcessing && resultBlob && resultPreviewUrl && (
-            <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  {durationMs !== null && (
-                    <CompletionBadge
-                      title="Document Scan Ready"
-                      subtitle={`${resultDims.w}×${resultDims.h} px · ${formatBytes(
-                        resultBlob.size
-                      )} · ${(durationMs / 1000).toFixed(2)}s`}
-                    />
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="min-h-[46px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download {exportFormat.toUpperCase()}</span>
-                </button>
-              </div>
-
-              <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center">
-                <img
-                  src={resultPreviewUrl}
-                  alt="Scanned document output"
-                  className="max-h-[460px] w-auto rounded-md shadow-md"
-                />
-              </div>
-            </div>
-          )}
         </div>
       )}
 

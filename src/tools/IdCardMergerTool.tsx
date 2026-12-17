@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PDFDocument } from 'pdf-lib';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeftRight,
   Check,
@@ -308,16 +309,26 @@ const IdCropModal: React.FC<IdCropModalProps> = ({ title, slot, onClose, onApply
   };
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label={`Crop ${title}`}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6"
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-2xl">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 8 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] p-4 sm:p-5 space-y-4 shadow-2xl"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
+            <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-[-0.02em]">
               Crop &amp; Rotate — {title}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -328,9 +339,9 @@ const IdCropModal: React.FC<IdCropModalProps> = ({ title, slot, onClose, onApply
             type="button"
             onClick={onClose}
             aria-label="Close cropper"
-            className="min-h-[38px] min-w-[38px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
+            className="min-h-[38px] min-w-[38px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
 
@@ -411,17 +422,17 @@ const IdCropModal: React.FC<IdCropModalProps> = ({ title, slot, onClose, onApply
                 setRotation((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270);
                 setCrop((c) => rotateCrop90CW(c));
               }}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1.5"
             >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>Rotate 90° ({rotation}°)</span>
+              <RotateCw className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span className="font-mono tabular-nums">Rotate 90° ({rotation}°)</span>
             </button>
             <button
               type="button"
               onClick={() => setCrop(FULL_CROP)}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1.5"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Reset Crop</span>
             </button>
           </div>
@@ -430,22 +441,22 @@ const IdCropModal: React.FC<IdCropModalProps> = ({ title, slot, onClose, onApply
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300"
+              className="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] text-xs font-medium text-slate-600 dark:text-slate-300"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={() => onApply(rotation, crop)}
-              className="min-h-[40px] px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 active:scale-[0.98]"
             >
-              <Check className="w-4 h-4" />
+              <Check className="w-4 h-4" strokeWidth={1.75} />
               <span>Apply Crop</span>
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
 
@@ -776,136 +787,191 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
         }}
       />
 
-      {/* Front + Back Upload Slots */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {(
-          [
-            { side: 'front' as const, title: 'Front Side', slot: frontSlot, ref: frontInputRef },
-            { side: 'back' as const, title: 'Back Side', slot: backSlot, ref: backInputRef },
-          ] as const
-        ).map((item) => (
-          <div
-            key={item.side}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const f = e.dataTransfer.files?.[0];
-              if (f) setSlotFile(item.side, f);
-            }}
-            className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                {item.title}
-              </span>
-              {item.slot && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setCroppingSide(item.side)}
-                    aria-label={`Crop ${item.title}`}
-                    className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
-                      item.slot.crop.w < 0.99 || item.slot.crop.h < 0.99
-                        ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Crop className="w-3.5 h-3.5" />
-                    <span>Crop</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => rotateSlot(item.side)}
-                    aria-label={`Rotate ${item.title}`}
-                    className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
-                  >
-                    <RotateCw className="w-3.5 h-3.5" />
-                    <span>{item.slot.rotation}°</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (item.side === 'front') setFrontSlot(null);
-                      else setBackSlot(null);
-                      setResultBlob(null);
-                    }}
-                    aria-label={`Remove ${item.title}`}
-                    className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {!item.slot ? (
-              <button
-                type="button"
-                onClick={() => item.ref.current?.click()}
-                className="w-full min-h-[180px] rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0B0F19]/60 hover:border-amber-500/60 flex flex-col items-center justify-center gap-2.5 p-4 text-center transition-colors"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Zone 1: Stage (Front & Back Cards + Progress + Output Sheet Preview) */}
+        <div className="lg:col-span-7 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {(
+              [
+                { side: 'front' as const, title: 'Front Side', slot: frontSlot, ref: frontInputRef },
+                { side: 'back' as const, title: 'Back Side', slot: backSlot, ref: backInputRef },
+              ] as const
+            ).map((item) => (
+              <div
+                key={item.side}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) setSlotFile(item.side, f);
+                }}
+                className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 space-y-3"
               >
-                <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                  <CreditCard className="w-5 h-5" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white tracking-[-0.02em]">
+                    {item.title}
+                  </span>
+                  {item.slot && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCroppingSide(item.side)}
+                        aria-label={`Crop ${item.title}`}
+                        className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                          item.slot.crop.w < 0.99 || item.slot.crop.h < 0.99
+                            ? 'border-amber-500 bg-amber-500/[0.12] text-amber-700 dark:text-amber-300'
+                            : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032]'
+                        }`}
+                      >
+                        <Crop className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>Crop</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => rotateSlot(item.side)}
+                        aria-label={`Rotate ${item.title}`}
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-mono font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center gap-1 tabular-nums"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>{item.slot.rotation}°</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (item.side === 'front') setFrontSlot(null);
+                          else setBackSlot(null);
+                          setResultBlob(null);
+                        }}
+                        aria-label={`Remove ${item.title}`}
+                        className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  Upload {item.title} Photo
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Aadhaar, PAN, Voter ID, or Driving License
-                </span>
-              </button>
-            ) : (
-              <div className="space-y-2">
-                <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] p-3 flex items-center justify-center h-[190px] overflow-hidden">
-                  <CardPreviewThumb slot={item.slot} alt={`${item.title} preview`} />
-                </div>
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span className="truncate">{item.slot.file.name}</span>
+
+                {!item.slot ? (
                   <button
                     type="button"
                     onClick={() => item.ref.current?.click()}
-                    className="text-amber-600 dark:text-amber-400 font-semibold hover:underline shrink-0 ml-2 inline-flex items-center gap-1"
+                    className="w-full min-h-[190px] rounded-xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-[#F8FAFC] dark:bg-[#090D16] hover:border-amber-500/60 flex flex-col items-center justify-center gap-2.5 p-4 text-center transition-colors"
                   >
-                    <ImagePlus className="w-3.5 h-3.5" />
-                    <span>Replace</span>
+                    <div className="w-11 h-11 rounded-[12px] bg-amber-500/[0.12] text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                      <CreditCard className="w-5 h-5" strokeWidth={1.75} />
+                    </div>
+                    <span className="font-display font-semibold text-sm text-slate-800 dark:text-slate-200 tracking-[-0.015em]">
+                      Upload {item.title} Photo
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Aadhaar, PAN, Voter ID, or Driving License
+                    </span>
                   </button>
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-3 flex items-center justify-center h-[190px] overflow-hidden">
+                      <CardPreviewThumb slot={item.slot} alt={`${item.title} preview`} />
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                      <span className="truncate">{item.slot.file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => item.ref.current?.click()}
+                        className="text-amber-600 dark:text-amber-400 font-semibold hover:underline shrink-0 ml-2 inline-flex items-center gap-1"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>Replace</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            ))}
           </div>
-        ))}
-      </div>
 
-      {/* Layout & Quality Controls */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {isProcessing && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              accentColor="amber"
+            />
+          )}
+
+          {!isProcessing && resultBlob && resultPreviewUrl && (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {durationMs !== null && (
+                  <CompletionBadge
+                    title={`Merged A4 ${exportFormat.toUpperCase()} Ready`}
+                    subtitle={`${formatBytes(resultBlob.size)} · ${(durationMs / 1000).toFixed(2)}s`}
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="min-h-[46px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                >
+                  <Download className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Download {exportFormat.toUpperCase()}</span>
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] p-4 flex items-center justify-center">
+                <img
+                  src={resultPreviewUrl}
+                  alt="Merged A4 ID card sheet preview"
+                  className="max-h-[460px] w-auto rounded-md shadow-md border border-[#E2E8F0] dark:border-white/[0.08]"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Zone 2: Control Dock */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               A4 Layout
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setLayout('top-bottom')}
-                className={`min-h-[42px] px-2.5 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                  layout === 'top-bottom'
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                Top &amp; Bottom
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayout('side-by-side')}
-                className={`min-h-[42px] px-2.5 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                  layout === 'side-by-side'
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                Side-by-Side
-              </button>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+              {(
+                [
+                  { id: 'top-bottom' as IdLayout, label: 'Top & Bottom' },
+                  { id: 'side-by-side' as IdLayout, label: 'Side-by-Side' },
+                ] as const
+              ).map((opt) => {
+                const active = layout === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLayout(opt.id)}
+                    className={`relative min-h-[40px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                      active
+                        ? 'text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="id-layout-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                        className="absolute inset-0 rounded-lg bg-amber-500 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -913,27 +979,37 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Output Quality
             </label>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
               {(
                 [
-                  { id: 'print-300', label: 'Print 300 DPI' },
-                  { id: 'web', label: 'Web' },
-                  { id: 'portal-200kb', label: 'Portal <200KB' },
+                  { id: 'print-300' as IdQuality, label: '300 DPI' },
+                  { id: 'web' as IdQuality, label: 'Web' },
+                  { id: 'portal-200kb' as IdQuality, label: '<200 KB' },
                 ] as const
-              ).map((q) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => setQuality(q.id)}
-                  className={`min-h-[42px] px-2 rounded-xl border text-[11px] font-semibold transition-all active:scale-95 ${
-                    quality === q.id
-                      ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  {q.label}
-                </button>
-              ))}
+              ).map((q) => {
+                const active = quality === q.id;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setQuality(q.id)}
+                    className={`relative min-h-[40px] px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="id-quality-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                        className="absolute inset-0 rounded-lg bg-amber-500 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{q.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -941,139 +1017,108 @@ const IdCardMergerTool: React.FC<IdCardMergerToolProps> = ({ onBack }) => {
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Export Format
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
               {(
                 [
-                  { id: 'pdf', label: 'A4 PDF' },
-                  { id: 'jpg', label: 'A4 JPG' },
+                  { id: 'pdf' as IdExportFormat, label: 'A4 PDF' },
+                  { id: 'jpg' as IdExportFormat, label: 'A4 JPG' },
                 ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setExportFormat(f.id)}
-                  className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold transition-all active:scale-95 ${
-                    exportFormat === f.id
-                      ? 'border-amber-500 bg-amber-500 text-slate-950 font-bold'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+              ).map((f) => {
+                const active = exportFormat === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setExportFormat(f.id)}
+                    className={`relative min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                      active
+                        ? 'text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="id-format-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                        className="absolute inset-0 rounded-lg bg-amber-500 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{f.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          <div className="flex flex-col gap-3 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={addCardLabels}
+                onChange={(e) => setAddCardLabels(e.target.checked)}
+                className="w-4 h-4 rounded accent-amber-500"
+              />
+              <span>Add subtle &quot;FRONT SIDE / BACK SIDE&quot; labels</span>
+            </label>
+
+            {frontSlot && backSlot && (
+              <button
+                type="button"
+                onClick={swapSides}
+                className="min-h-[38px] px-3 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Swap Front &amp; Back</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleMerge}
+            disabled={!frontSlot || !backSlot || isProcessing}
+            className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm shadow-amber-500/20"
+          >
+            <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+            <span>
+              {isProcessing
+                ? 'Merging onto A4 Canvas…'
+                : resultBlob
+                ? 'Re-Merge ID Cards'
+                : 'Merge ID Cards'}
+            </span>
+          </button>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={addCardLabels}
-              onChange={(e) => setAddCardLabels(e.target.checked)}
-              className="w-4 h-4 rounded accent-amber-500"
-            />
-            <span>Add subtle &quot;FRONT SIDE / BACK SIDE&quot; labels</span>
-          </label>
-
-          {frontSlot && backSlot && (
-            <button
-              type="button"
-              onClick={swapSides}
-              className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>Swap Front &amp; Back</span>
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleMerge}
-          disabled={!frontSlot || !backSlot || isProcessing}
-          className="min-h-[48px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
-        >
-          <Play className="w-4 h-4 fill-current" />
-          <span>
-            {isProcessing
-              ? 'Merging onto A4 Canvas…'
-              : resultBlob
-              ? 'Re-Merge ID Cards'
-              : 'Merge ID Cards'}
-          </span>
-        </button>
       </div>
 
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {isProcessing && (
-        <ProcessingProgressBar
-          percent={progressState.percent}
-          stage={progressState.stage}
-          accentColor="amber"
-        />
-      )}
-
-      {!isProcessing && resultBlob && resultPreviewUrl && (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            {durationMs !== null && (
-              <CompletionBadge
-                title={`Merged A4 ${exportFormat.toUpperCase()} Ready`}
-                subtitle={`${formatBytes(resultBlob.size)} · ${(durationMs / 1000).toFixed(2)}s`}
-              />
-            )}
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
-            >
-              <Download className="w-4 h-4" />
-              <span>Download {exportFormat.toUpperCase()}</span>
-            </button>
-          </div>
-
-          <div className="rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-center">
-            <img
-              src={resultPreviewUrl}
-              alt="Merged A4 ID card sheet preview"
-              className="max-h-[460px] w-auto rounded-md shadow-md border border-slate-300/60"
-            />
-          </div>
-        </div>
-      )}
-      {croppingSide === 'front' && frontSlot && (
-        <IdCropModal
-          title="Front Side"
-          slot={frontSlot}
-          onClose={() => setCroppingSide(null)}
-          onApply={(rot, crop) => {
-            setFrontSlot((prev) => (prev ? { ...prev, rotation: rot, crop } : null));
-            setResultBlob(null);
-            setCroppingSide(null);
-          }}
-        />
-      )}
-      {croppingSide === 'back' && backSlot && (
-        <IdCropModal
-          title="Back Side"
-          slot={backSlot}
-          onClose={() => setCroppingSide(null)}
-          onApply={(rot, crop) => {
-            setBackSlot((prev) => (prev ? { ...prev, rotation: rot, crop } : null));
-            setResultBlob(null);
-            setCroppingSide(null);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {croppingSide === 'front' && frontSlot && (
+          <IdCropModal
+            key="crop-front"
+            title="Front Side"
+            slot={frontSlot}
+            onClose={() => setCroppingSide(null)}
+            onApply={(rot, crop) => {
+              setFrontSlot((prev) => (prev ? { ...prev, rotation: rot, crop } : null));
+              setResultBlob(null);
+              setCroppingSide(null);
+            }}
+          />
+        )}
+        {croppingSide === 'back' && backSlot && (
+          <IdCropModal
+            key="crop-back"
+            title="Back Side"
+            slot={backSlot}
+            onClose={() => setCroppingSide(null)}
+            onApply={(rot, crop) => {
+              setBackSlot((prev) => (prev ? { ...prev, rotation: rot, crop } : null));
+              setResultBlob(null);
+              setCroppingSide(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </ToolShell>
   );
 };

@@ -15,7 +15,7 @@ import { useRecentVault } from '../context/RecentVaultContext';
 import { downloadBlob, formatBytes } from '../utils/fileUtils';
 import { MAX_RECENT_FILES, RecentFileEntry } from '../utils/recentVault';
 
-const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
+const TRANSITION_EASE = [0.22, 1, 0.36, 1] as const;
 
 function formatTimestamp(ts: number, justNowLabel: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -65,12 +65,12 @@ const RecentThumbnail: React.FC<{ entry: RecentFileEntry }> = ({ entry }) => {
 
   return (
     <div
-      className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl border flex flex-col items-center justify-center shrink-0 ${
+      className={`w-14 h-14 sm:w-16 sm:h-16 rounded-[12px] flex flex-col items-center justify-center shrink-0 ${
         isPdf
-          ? 'bg-rose-500/10 border-rose-500/25 text-rose-600 dark:text-rose-400'
+          ? 'bg-rose-500/[0.12] text-rose-600 dark:text-rose-400'
           : isZip
-          ? 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400'
-          : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
+          ? 'bg-amber-500/[0.12] text-amber-600 dark:text-amber-400'
+          : 'bg-emerald-500/[0.12] text-emerald-600 dark:text-emerald-400'
       }`}
     >
       {isPdf ? (
@@ -111,9 +111,9 @@ const RecentVaultList: React.FC<RecentVaultListProps> = ({ onBrowseTools, compac
 
   if (items.length === 0) {
     return (
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-7 sm:p-10 text-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto">
-          <Clock className="w-6 h-6" />
+      <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-7 sm:p-10 text-center space-y-4">
+        <div className="w-12 h-12 rounded-[12px] bg-slate-100 dark:bg-[#182032] text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto">
+          <Clock className="w-6 h-6" strokeWidth={1.75} />
         </div>
         <div className="space-y-1.5 max-w-md mx-auto">
           <h2 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white">
@@ -142,7 +142,7 @@ const RecentVaultList: React.FC<RecentVaultListProps> = ({ onBrowseTools, compac
         {items.map((entry) => (
           <div
             key={entry.id}
-            className={`rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200/90 dark:border-slate-800/90 ${
+            className={`rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none ${
               compact ? 'p-3' : 'p-3.5 sm:p-4'
             } flex items-center justify-between gap-3`}
           >
@@ -208,8 +208,8 @@ export const RecentFilesView: React.FC<{ onBrowseTools: () => void }> = ({ onBro
   const { count } = useRecentVault();
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <h1 className="font-display font-bold text-xl sm:text-2xl text-slate-900 dark:text-white">
@@ -253,15 +253,15 @@ export const RecentFilesDrawer: React.FC<{ onBrowseTools: () => void }> = ({ onB
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ duration: 0.2, ease: TRANSITION_EASE }}
+            transition={{ duration: 0.24, ease: TRANSITION_EASE }}
             onClick={(e) => e.stopPropagation()}
             aria-label={t.recentPage.drawerTitle}
-            className="w-full max-w-md h-full bg-[#F8FAFC] dark:bg-[#0B0F19] border-l border-slate-200 dark:border-slate-800 p-4 sm:p-6 overflow-y-auto flex flex-col gap-5 shadow-2xl"
+            className="w-full max-w-md h-full bg-[#F8FAFC] dark:bg-[#090D16] border-l border-[#E2E8F0] dark:border-white/[0.08] p-4 sm:p-6 overflow-y-auto flex flex-col gap-5 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0] dark:border-white/[0.08]">
               <div className="min-w-0">
                 <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <Clock className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={1.75} />
                   <span>{t.recentPage.drawerTitle}</span>
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     ({count}/{MAX_RECENT_FILES})
@@ -272,7 +272,7 @@ export const RecentFilesDrawer: React.FC<{ onBrowseTools: () => void }> = ({ onB
                 type="button"
                 onClick={closeDrawer}
                 aria-label={t.recentPage.close}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182032] transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

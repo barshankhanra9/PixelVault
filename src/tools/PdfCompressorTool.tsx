@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { PDFDocument } from 'pdf-lib';
 import { Download, FileArchive, FileText, Trash2, Upload } from 'lucide-react';
 import { CompletionBadge } from '../components/CompletionBadge';
@@ -294,124 +295,274 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
       onLoadSample={handleTrySample}
       loadingSample={loadingSample}
     >
-      {/* Compression Settings */}
-      <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 self-start">
-            <button
-              type="button"
-              onClick={() => setMode('preset')}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
-                mode === 'preset'
-                  ? 'bg-rose-500 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) inspectAndSetFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Zone 1: Dropzone, Selected PDF & Output Stage */}
+        <div className="lg:col-span-7 space-y-5">
+          {!sourceFile ? (
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = e.dataTransfer.files?.[0];
+                if (f) inspectAndSetFile(f);
+              }}
+              className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-8 text-center transition-colors hover:border-rose-500/60 shadow-sm dark:shadow-none"
             >
-              Compression Presets
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('target')}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all active:scale-95 whitespace-nowrap ${
-                mode === 'target'
-                  ? 'bg-rose-500 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-11 h-11 rounded-[12px] bg-rose-500/[0.12] text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <FileArchive className="w-5 h-5" strokeWidth={1.75} />
+                </div>
+                <div>
+                  <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
+                    Select a PDF file to compress locally
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Re-encodes oversized scanned PDFs page-by-page inside your browser.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                >
+                  <Upload className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Select PDF</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-[12px] bg-rose-500/[0.12] text-rose-500 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {sourceFile.name}
+                    </p>
+                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {formatBytes(sourceFile.size)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isWorking}
+                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#182032] transition-all active:scale-[0.98] disabled:opacity-50"
+                  >
+                    Change PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    disabled={isWorking}
+                    aria-label="Clear selected PDF"
+                    className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
             >
-              Target Size (KB / MB)
-            </button>
-          </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Sequential per-page encoding · Zero uploads
-          </span>
+              {errorMsg}
+            </div>
+          )}
+
+          {isWorking && (
+            <ProcessingProgressBar
+              percent={progressState.percent}
+              stage={progressState.stage}
+              detail={progressState.detail}
+              accentColor="rose"
+            />
+          )}
+
+          {!isWorking && resultInfo && (
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-2">
+                <CompletionBadge
+                  title="PDF Compressed Successfully"
+                  subtitle={`Processed ${resultInfo.pages} ${
+                    resultInfo.pages === 1 ? 'page' : 'pages'
+                  } in ${(resultInfo.durationMs / 1000).toFixed(2)}s`}
+                />
+                <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
+                  {formatBytes(resultInfo.originalBytes)} → {formatBytes(resultInfo.compressedBytes)}{' '}
+                  <span
+                    className={
+                      savedPct >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }
+                  >
+                    ({savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
+                  </span>
+                </div>
+                {savedPct < 0 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Tip: This PDF is already very small or vector-only; try the High preset or Target Size for smaller output.
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] shrink-0"
+              >
+                <Download className="w-4 h-4" strokeWidth={1.75} />
+                <span>Download PDF</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {mode === 'preset' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {(['low', 'medium', 'high'] as PresetLevel[]).map((level) => {
-              const cfg = PRESET_CONFIG[level];
-              const active = preset === level;
-              return (
-                <button
-                  key={level}
-                  type="button"
-                  onClick={() => setPreset(level)}
-                  className={`text-left rounded-xl p-3.5 border transition-all active:scale-95 ${
-                    active
-                      ? 'border-rose-500 bg-rose-500/10'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                      {cfg.label}
-                    </span>
-                    <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                      {cfg.tag}
-                    </span>
-                  </div>
-                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    {cfg.desc}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label
-                htmlFor="pdf-target-size"
-                className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300"
-              >
-                Max PDF Size:
-              </label>
-              <input
-                id="pdf-target-size"
-                type="text"
-                inputMode="decimal"
-                value={targetInputText}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setTargetInputText(raw);
-                  const parsed = parseFloat(raw);
-                  if (!Number.isNaN(parsed) && parsed > 0) {
-                    setTargetValue(parsed);
-                  }
-                }}
-                onBlur={() => {
-                  const parsed = parseFloat(targetInputText);
-                  const safe =
-                    !Number.isNaN(parsed) && parsed > 0
-                      ? parsed
-                      : targetUnit === 'MB'
-                      ? 1
-                      : 500;
-                  setTargetValue(safe);
-                  setTargetInputText(String(safe));
-                }}
-                className="w-24 min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
-              />
-              <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
-                {(['KB', 'MB'] as TargetUnit[]).map((u) => (
+        {/* Zone 2: Control Dock */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Compression Mode
+            </span>
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+              {(['preset', 'target'] as CompressionMode[]).map((m) => {
+                const active = mode === m;
+                return (
                   <button
-                    key={u}
+                    key={m}
                     type="button"
-                    onClick={() => {
-                      setTargetUnit(u);
-                      const nextVal = u === 'MB' ? 1 : 500;
-                      setTargetValue(nextVal);
-                      setTargetInputText(String(nextVal));
-                    }}
-                    className={`min-h-[36px] px-3 rounded-lg font-mono text-xs font-semibold transition-colors ${
-                      targetUnit === u
-                        ? 'bg-rose-500 text-white'
-                        : 'text-slate-600 dark:text-slate-400'
+                    onClick={() => setMode(m)}
+                    className={`relative min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors active:scale-[0.98] whitespace-nowrap ${
+                      active
+                        ? 'text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {u}
+                    {active && (
+                      <motion.span
+                        layoutId="pdf-comp-mode-pill"
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="absolute inset-0 rounded-lg bg-rose-500 shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {m === 'preset' ? 'Compression Presets' : 'Target Size (KB/MB)'}
+                    </span>
                   </button>
-                ))}
+                );
+              })}
+            </div>
+          </div>
+
+          {mode === 'preset' ? (
+            <div className="grid grid-cols-1 gap-2">
+              {(['low', 'medium', 'high'] as PresetLevel[]).map((level) => {
+                const cfg = PRESET_CONFIG[level];
+                const active = preset === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => setPreset(level)}
+                    className={`text-left rounded-xl p-3.5 border transition-all active:scale-[0.98] ${
+                      active
+                        ? 'border-rose-500 bg-rose-500/[0.12]'
+                        : 'border-[#E2E8F0] dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-[#182032]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                        {cfg.label}
+                      </span>
+                      <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                        {cfg.tag}
+                      </span>
+                    </div>
+                    <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-1">
+                      {cfg.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <label
+                htmlFor="pdf-target-size"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Max PDF Size
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="pdf-target-size"
+                  type="text"
+                  inputMode="decimal"
+                  value={targetInputText}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setTargetInputText(raw);
+                    const parsed = parseFloat(raw);
+                    if (!Number.isNaN(parsed) && parsed > 0) {
+                      setTargetValue(parsed);
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = parseFloat(targetInputText);
+                    const safe =
+                      !Number.isNaN(parsed) && parsed > 0
+                        ? parsed
+                        : targetUnit === 'MB'
+                        ? 1
+                        : 500;
+                    setTargetValue(safe);
+                    setTargetInputText(String(safe));
+                  }}
+                  className="flex-1 min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+                <div className="inline-flex p-0.5 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+                  {(['KB', 'MB'] as TargetUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => {
+                        setTargetUnit(u);
+                        const nextVal = u === 'MB' ? 1 : 500;
+                        setTargetValue(nextVal);
+                        setTargetInputText(String(nextVal));
+                      }}
+                      className={`min-h-[36px] px-3 rounded-lg font-mono text-xs font-semibold transition-colors ${
+                        targetUnit === u
+                          ? 'bg-rose-500 text-white'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
@@ -430,10 +581,10 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
                         setTargetValue(p.val);
                         setTargetInputText(String(p.val));
                       }}
-                      className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-95 ${
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-all active:scale-[0.98] ${
                         active
-                          ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'border-rose-500 bg-rose-500/[0.12] text-rose-700 dark:text-rose-300'
+                          : 'border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#182032]'
                       }`}
                     >
                       {p.label}
@@ -442,167 +593,27 @@ const PdfCompressorTool: React.FC<PdfCompressorToolProps> = ({ onBack }) => {
                 })}
               </div>
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* Upload / Selected PDF */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="application/pdf"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) inspectAndSetFile(f);
-          e.target.value = '';
-        }}
-      />
-
-      {!sourceFile ? (
-        <div
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            const f = e.dataTransfer.files?.[0];
-            if (f) inspectAndSetFile(f);
-          }}
-          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center transition-colors hover:border-rose-500/60"
-        >
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <FileArchive className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-                Select a PDF file to compress locally
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Re-encodes oversized scanned PDFs page-by-page inside your browser.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
-            >
-              <Upload className="w-4 h-4" />
-              <span>Select PDF</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  {sourceFile.name}
-                </p>
-                <p className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {formatBytes(sourceFile.size)}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isWorking}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50"
-              >
-                Change PDF
-              </button>
-              <button
-                type="button"
-                onClick={handleClear}
-                disabled={isWorking}
-                aria-label="Clear selected PDF"
-                className="min-h-[42px] min-w-[42px] rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-all active:scale-95 disabled:opacity-50"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          )}
 
           <button
             type="button"
             onClick={handleCompress}
-            disabled={isWorking}
-            className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+            disabled={isWorking || !sourceFile}
+            className="min-h-[48px] w-full px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 shadow-sm"
           >
-            <FileArchive className="w-4 h-4" />
+            <FileArchive className="w-4 h-4" strokeWidth={1.75} />
             <span>
               {isWorking
                 ? 'Compressing PDF…'
+                : !sourceFile
+                ? 'Select a PDF to Start'
                 : mode === 'target'
                 ? `Compress PDF under ${targetValue} ${targetUnit}`
                 : `Compress PDF (${PRESET_CONFIG[preset].label} Preset)`}
             </span>
           </button>
         </div>
-      )}
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-700 dark:text-rose-300"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {isWorking && (
-        <ProcessingProgressBar
-          percent={progressState.percent}
-          stage={progressState.stage}
-          detail={progressState.detail}
-          accentColor="rose"
-        />
-      )}
-
-      {!isWorking && resultInfo && (
-        <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-2">
-            <CompletionBadge
-              title="PDF Compressed Successfully"
-              subtitle={`Processed ${resultInfo.pages} ${
-                resultInfo.pages === 1 ? 'page' : 'pages'
-              } in ${(resultInfo.durationMs / 1000).toFixed(2)}s`}
-            />
-            <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
-              {formatBytes(resultInfo.originalBytes)} → {formatBytes(resultInfo.compressedBytes)}{' '}
-              <span
-                className={
-                  savedPct >= 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-amber-600 dark:text-amber-400'
-                }
-              >
-                ({savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`})
-              </span>
-            </div>
-            {savedPct < 0 && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tip: This PDF is already very small or vector-only; try the High preset or Target Size for smaller output.
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="min-h-[48px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download PDF</span>
-          </button>
-        </div>
-      )}
+      </div>
     </ToolShell>
   );
 };

@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
+import { motion } from 'motion/react';
 import {
   Archive,
   ArrowRight,
@@ -267,276 +268,44 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
             e.preventDefault();
             if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
           }}
-          className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#131A2A]/60 p-8 text-center"
+          className="rounded-2xl border-2 border-dashed border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#111623] p-8 sm:p-12 text-center shadow-sm dark:shadow-none transition-colors hover:border-emerald-500/60"
         >
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <FolderArchive className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-3.5 max-w-md mx-auto">
+            <div className="w-12 h-12 rounded-[12px] bg-emerald-500/[0.12] text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <FolderArchive className="w-6 h-6" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+              <p className="font-display font-semibold text-base text-slate-900 dark:text-white tracking-[-0.02em]">
                 {t.bulkRenamer.dropTitle}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 {t.bulkRenamer.dropSubtitle}
               </p>
             </div>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-95"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-sm shadow-emerald-500/20"
             >
-              <Upload className="w-4 h-4" />
+              <Upload className="w-4 h-4" strokeWidth={1.75} />
               <span>{t.bulkRenamer.selectFiles}</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          {isProcessing && (
-            <ProcessingProgressBar
-              percent={progressState.percent}
-              stage={progressState.stage}
-              detail={progressState.detail}
-              accentColor="emerald"
-            />
-          )}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Zone 1: Stage (Live Rename Preview List + Progress) */}
+          <div className="lg:col-span-7 space-y-5">
+            {isProcessing && (
+              <ProcessingProgressBar
+                percent={progressState.percent}
+                stage={progressState.stage}
+                detail={progressState.detail}
+                accentColor="emerald"
+              />
+            )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Pattern Controls */}
-            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-5">
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  {t.bulkRenamer.patternMode}
-                </span>
-                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setPatternMode('sequential')}
-                    className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      patternMode === 'sequential'
-                        ? 'bg-white dark:bg-[#131A2A] text-emerald-600 dark:text-emerald-400 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {t.bulkRenamer.sequentialMode}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPatternMode('prefix-suffix')}
-                    className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      patternMode === 'prefix-suffix'
-                        ? 'bg-white dark:bg-[#131A2A] text-emerald-600 dark:text-emerald-400 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {t.bulkRenamer.prefixSuffixMode}
-                  </button>
-                </div>
-              </div>
-
-              {patternMode === 'sequential' ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2">
-                    <label
-                      htmlFor="renamer-base"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                    >
-                      {t.bulkRenamer.baseName}
-                    </label>
-                    <input
-                      id="renamer-base"
-                      type="text"
-                      value={baseName}
-                      onChange={(e) => setBaseName(e.target.value)}
-                      placeholder="Doc"
-                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="renamer-sep"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                    >
-                      {t.bulkRenamer.separator}
-                    </label>
-                    <input
-                      id="renamer-sep"
-                      type="text"
-                      maxLength={12}
-                      value={separator}
-                      onChange={(e) => setSeparator(e.target.value.replace(/[\\/:*?"<>|]/g, ''))}
-                      placeholder="None (e.g. -, _, .)"
-                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="renamer-start"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                    >
-                      {t.bulkRenamer.startFrom}
-                    </label>
-                    <input
-                      id="renamer-start"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={startNumberText}
-                      onChange={(e) => setStartNumberText(e.target.value.replace(/\D/g, ''))}
-                      onBlur={() => {
-                        if (startNumberText.trim() === '') setStartNumberText('1');
-                      }}
-                      placeholder="1 or 01"
-                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                      e.g. 1 → 1, 2 · 01 → 01, 02
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-                  <div>
-                    <label
-                      htmlFor="renamer-prefix"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                    >
-                      {t.bulkRenamer.prefix}
-                    </label>
-                    <input
-                      id="renamer-prefix"
-                      type="text"
-                      value={prefix}
-                      onChange={(e) => setPrefix(e.target.value)}
-                      placeholder="SSC_"
-                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="renamer-suffix"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                    >
-                      {t.bulkRenamer.suffix}
-                    </label>
-                    <input
-                      id="renamer-suffix"
-                      type="text"
-                      value={suffix}
-                      onChange={(e) => setSuffix(e.target.value)}
-                      placeholder="_verified"
-                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Cleanup Toggles */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
-                    {t.bulkRenamer.replaceSpaces}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={replaceSpaces}
-                    onChange={(e) => setReplaceSpaces(e.target.checked)}
-                    className="w-4 h-4 accent-emerald-500 rounded"
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
-                    {t.bulkRenamer.lowercase}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={lowercaseNames}
-                    onChange={(e) => setLowercaseNames(e.target.checked)}
-                    className="w-4 h-4 accent-emerald-500 rounded"
-                  />
-                </label>
-              </div>
-
-              {/* Output ZIP Name */}
-              <div>
-                <label
-                  htmlFor="renamer-zipname"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  {t.bulkRenamer.zipName}
-                </label>
-                <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
-                  <input
-                    id="renamer-zipname"
-                    type="text"
-                    value={zipFilename}
-                    onChange={(e) => setZipFilename(e.target.value)}
-                    className="flex-1 min-h-[42px] bg-transparent px-3 py-2 font-mono text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none"
-                  />
-                  <span className="px-3 font-mono text-xs text-slate-500">.zip</span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={handlePackageZip}
-                  disabled={isProcessing || renamedPreview.length === 0}
-                  className="min-h-[48px] w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>
-                    {isProcessing ? t.bulkRenamer.packagingBtn : t.bulkRenamer.startBtn}
-                  </span>
-                </button>
-
-                {outputZip && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadBlob(outputZip.blob, outputZip.filename, {
-                        skipRecent: true,
-                      })
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {t.bulkRenamer.downloadAgain} ({formatBytes(outputZip.blob.size)})
-                    </span>
-                  </button>
-                )}
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isProcessing}
-                    className="min-h-[42px] flex-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <FilePlus2 className="w-3.5 h-3.5" />
-                    <span>{t.bulkRenamer.addMore}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFiles([]);
-                      setOutputZip(null);
-                    }}
-                    disabled={isProcessing}
-                    className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{t.bulkRenamer.clearQueue}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Live Rename Preview List */}
-            <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+            <div className="rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {outputZip && !isProcessing ? (
                   <CompletionBadge
@@ -547,8 +316,10 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
                   />
                 ) : (
                   <div className="flex items-center gap-2">
-                    <Archive className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                    <div className="w-7 h-7 rounded-[10px] bg-emerald-500/[0.12] text-emerald-500 flex items-center justify-center shrink-0">
+                      <Archive className="w-4 h-4" strokeWidth={1.75} />
+                    </div>
+                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white tracking-[-0.02em]">
                       {t.bulkRenamer.previewTitle}
                     </h2>
                   </div>
@@ -558,17 +329,17 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
                 </span>
               </div>
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <div className="divide-y divide-[#E2E8F0] dark:divide-white/[0.08] border border-[#E2E8F0] dark:border-white/[0.08] rounded-xl overflow-hidden">
                 {renamedPreview.map((item) => (
                   <div
                     key={item.id}
-                    className="px-3.5 py-2.5 bg-slate-50/70 dark:bg-[#0B0F19]/60 flex items-center justify-between gap-3 text-xs"
+                    className="px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#090D16] flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 items-center gap-1 sm:gap-2">
                       <span className="sm:col-span-5 text-slate-500 dark:text-slate-400 truncate">
                         {item.originalName}
                       </span>
-                      <ArrowRight className="hidden sm:block sm:col-span-1 w-3.5 h-3.5 text-emerald-500 mx-auto" />
+                      <ArrowRight className="hidden sm:block sm:col-span-1 w-3.5 h-3.5 text-emerald-500 mx-auto" strokeWidth={1.75} />
                       <span className="sm:col-span-6 font-mono font-semibold text-slate-900 dark:text-emerald-300 truncate">
                         {item.newName}
                       </span>
@@ -584,9 +355,9 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
                           setOutputZip(null);
                         }}
                         aria-label={`Remove ${item.originalName}`}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
                     </div>
                   </div>
@@ -595,6 +366,245 @@ const BulkRenamerTool: React.FC<BulkRenamerToolProps> = ({ onBack }) => {
               <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
                 100% lossless byte packaging — original EXIF, camera tags &amp; GPS coordinates remain untouched.
               </p>
+            </div>
+          </div>
+
+          {/* Zone 2: Control Dock */}
+          <div className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] shadow-sm dark:shadow-none p-4 sm:p-5 space-y-5">
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                {t.bulkRenamer.patternMode}
+              </span>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08]">
+                {(
+                  [
+                    { id: 'sequential' as NamingPatternMode, label: t.bulkRenamer.sequentialMode },
+                    { id: 'prefix-suffix' as NamingPatternMode, label: t.bulkRenamer.prefixSuffixMode },
+                  ] as const
+                ).map((mode) => {
+                  const active = patternMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setPatternMode(mode.id)}
+                      className={`relative min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        active
+                          ? 'text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="renamer-mode-pill"
+                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                          className="absolute inset-0 rounded-lg bg-emerald-500 shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{mode.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {patternMode === 'sequential' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label
+                    htmlFor="renamer-base"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    {t.bulkRenamer.baseName}
+                  </label>
+                  <input
+                    id="renamer-base"
+                    type="text"
+                    value={baseName}
+                    onChange={(e) => setBaseName(e.target.value)}
+                    placeholder="Doc"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="renamer-sep"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    {t.bulkRenamer.separator}
+                  </label>
+                  <input
+                    id="renamer-sep"
+                    type="text"
+                    maxLength={12}
+                    value={separator}
+                    onChange={(e) => setSeparator(e.target.value.replace(/[\\/:*?"<>|]/g, ''))}
+                    placeholder="None (e.g. -, _, .)"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 font-mono text-sm text-slate-900 dark:text-white placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="renamer-start"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    {t.bulkRenamer.startFrom}
+                  </label>
+                  <input
+                    id="renamer-start"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={startNumberText}
+                    onChange={(e) => setStartNumberText(e.target.value.replace(/\D/g, ''))}
+                    onBlur={() => {
+                      if (startNumberText.trim() === '') setStartNumberText('1');
+                    }}
+                    placeholder="1 or 01"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 font-mono tabular-nums text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <span className="block text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
+                    e.g. 1 → 1, 2 · 01 → 01, 02
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                <div>
+                  <label
+                    htmlFor="renamer-prefix"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    {t.bulkRenamer.prefix}
+                  </label>
+                  <input
+                    id="renamer-prefix"
+                    type="text"
+                    value={prefix}
+                    onChange={(e) => setPrefix(e.target.value)}
+                    placeholder="SSC_"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="renamer-suffix"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    {t.bulkRenamer.suffix}
+                  </label>
+                  <input
+                    id="renamer-suffix"
+                    type="text"
+                    value={suffix}
+                    onChange={(e) => setSuffix(e.target.value)}
+                    placeholder="_verified"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Cleanup Toggles */}
+            <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t.bulkRenamer.replaceSpaces}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={replaceSpaces}
+                  onChange={(e) => setReplaceSpaces(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500 rounded"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t.bulkRenamer.lowercase}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={lowercaseNames}
+                  onChange={(e) => setLowercaseNames(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500 rounded"
+                />
+              </label>
+            </div>
+
+            {/* Output ZIP Name */}
+            <div>
+              <label
+                htmlFor="renamer-zipname"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                {t.bulkRenamer.zipName}
+              </label>
+              <div className="flex items-center rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
+                <input
+                  id="renamer-zipname"
+                  type="text"
+                  value={zipFilename}
+                  onChange={(e) => setZipFilename(e.target.value)}
+                  className="flex-1 min-h-[42px] bg-transparent px-3 py-2 font-mono text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none"
+                />
+                <span className="px-3 font-mono text-xs text-slate-500">.zip</span>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={handlePackageZip}
+                disabled={isProcessing || renamedPreview.length === 0}
+                className="min-h-[48px] w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 shadow-sm shadow-emerald-500/20"
+              >
+                <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+                <span>
+                  {isProcessing ? t.bulkRenamer.packagingBtn : t.bulkRenamer.startBtn}
+                </span>
+              </button>
+
+              {outputZip && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadBlob(outputZip.blob, outputZip.filename, {
+                      skipRecent: true,
+                    })
+                  }
+                  className="min-h-[44px] w-full rounded-xl border border-emerald-500/40 bg-emerald-500/[0.10] hover:bg-emerald-500/[0.18] text-emerald-700 dark:text-emerald-300 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                >
+                  <Download className="w-4 h-4" strokeWidth={1.75} />
+                  <span className="font-mono tabular-nums">
+                    {t.bulkRenamer.downloadAgain} ({formatBytes(outputZip.blob.size)})
+                  </span>
+                </button>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isProcessing}
+                  className="min-h-[42px] flex-1 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182032] inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <FilePlus2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{t.bulkRenamer.addMore}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiles([]);
+                    setOutputZip(null);
+                  }}
+                  disabled={isProcessing}
+                  className="min-h-[42px] px-3.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{t.bulkRenamer.clearQueue}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

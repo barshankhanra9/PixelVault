@@ -19,12 +19,12 @@ interface ToolShellProps {
 
 const ACCENT_RING: Record<ToolShellProps['accentColor'], string> = {
   emerald:
-    'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20',
+    'text-emerald-700 dark:text-emerald-300 border-emerald-500/25 bg-emerald-500/[0.12] hover:bg-emerald-500/[0.2]',
   amber:
-    'text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20',
-  rose: 'text-rose-600 dark:text-rose-400 border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20',
+    'text-amber-700 dark:text-amber-300 border-amber-500/25 bg-amber-500/[0.12] hover:bg-amber-500/[0.2]',
+  rose: 'text-rose-700 dark:text-rose-300 border-rose-500/25 bg-rose-500/[0.12] hover:bg-rose-500/[0.2]',
   violet:
-    'text-violet-600 dark:text-violet-400 border-violet-500/30 bg-violet-500/10 hover:bg-violet-500/20',
+    'text-violet-700 dark:text-violet-300 border-violet-500/25 bg-violet-500/[0.12] hover:bg-violet-500/[0.2]',
 };
 
 export const ToolShell: React.FC<ToolShellProps> = ({
@@ -44,23 +44,23 @@ export const ToolShell: React.FC<ToolShellProps> = ({
   const resolvedMeta =
     (toolId ? getToolById(toolId) : null) ??
     (typeof window !== 'undefined' ? getToolByPath(window.location.pathname) : null) ??
-    TOOLS_CATALOG.find((t) => t.title === title) ??
+    TOOLS_CATALOG.find((item) => item.title === title) ??
     null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-white/[0.08]">
         <div className="flex items-start gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back to tools"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A2A] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors active:scale-95 shrink-0"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#182032] transition-all active:scale-[0.98] shrink-0 shadow-xs dark:shadow-none"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display font-bold text-lg sm:text-2xl text-slate-900 dark:text-white leading-tight">
+            <h1 className="font-display font-bold text-lg sm:text-2xl tracking-[-0.025em] text-slate-900 dark:text-white leading-tight">
               {title}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
@@ -73,9 +73,9 @@ export const ToolShell: React.FC<ToolShellProps> = ({
           <button
             type="button"
             onClick={() => openShareForTool(resolvedMeta?.id ?? null)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A2A] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#182032] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 shadow-xs dark:shadow-none"
           >
-            <Share2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <Share2 className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={1.75} />
             <span>{t.header.shareTool}</span>
           </button>
 
@@ -84,9 +84,9 @@ export const ToolShell: React.FC<ToolShellProps> = ({
               type="button"
               onClick={onLoadSample}
               disabled={loadingSample}
-              className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0 disabled:opacity-60 ${ACCENT_RING[accentColor]}`}
+              className={`min-h-[42px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-60 ${ACCENT_RING[accentColor]}`}
             >
-              <Sparkles className="w-4 h-4 shrink-0" />
+              <Sparkles className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span>{loadingSample ? 'Generating Sample…' : sampleLabel}</span>
             </button>
           )}

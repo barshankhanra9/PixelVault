@@ -13,7 +13,7 @@ import { useShare } from '../context/ShareContext';
 import { HOME_SEO } from '../types/tools';
 import { downloadPromoCardImage } from '../utils/shareCardGenerator';
 
-const TRANSITION_EASE = [0.16, 1, 0.3, 1] as const;
+const TRANSITION_EASE = [0.22, 1, 0.36, 1] as const;
 
 export const ShareModal: React.FC = () => {
   const { activeShare, closeShareModal, copyLink, copiedToast } = useShare();
@@ -77,18 +77,18 @@ export const ShareModal: React.FC = () => {
               initial={{ opacity: 0, y: 16, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.97 }}
-              transition={{ duration: 0.18, ease: TRANSITION_EASE }}
+              transition={{ duration: 0.22, ease: TRANSITION_EASE }}
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
               aria-labelledby="share-modal-title"
-              className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#131A2A] border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-2xl space-y-4"
+              className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#111623] border border-[#E2E8F0] dark:border-white/[0.08] p-4 sm:p-6 shadow-2xl space-y-4"
             >
               {/* Header */}
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-500 shrink-0">
-                    <Share2 className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-[12px] bg-emerald-500/[0.12] flex items-center justify-center text-emerald-500 shrink-0">
+                    <Share2 className="w-4 h-4" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0">
                     <h2
@@ -106,14 +106,14 @@ export const ShareModal: React.FC = () => {
                   type="button"
                   onClick={closeShareModal}
                   aria-label="Close share dialog"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-transform shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-[#182032] active:scale-[0.98] transition-all shrink-0"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-5 h-5" strokeWidth={1.75} />
                 </button>
               </div>
 
               {/* Exact Custom Editorial Typography Card Preview */}
-              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-[#0B0F19] shadow-sm">
+              <div className="rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-white/[0.08] bg-[#090D16] shadow-sm">
                 <img
                   src={promoImageSrc}
                   alt={promoAlt}
@@ -122,12 +122,12 @@ export const ShareModal: React.FC = () => {
               </div>
 
               {/* Pre-filled Message + Direct URL Copy */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] p-3.5 space-y-2">
+              <div className="rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] p-3.5 space-y-2">
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                   {activeShare.message}
                 </p>
                 <div className="flex items-center gap-2 pt-1">
-                  <div className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A2A] px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-200 truncate select-all">
+                  <div className="flex-1 min-w-0 rounded-lg border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#111623] px-3 py-2 font-mono text-xs text-slate-700 dark:text-slate-200 truncate select-all">
                     {activeShare.url}
                   </div>
                   <button
@@ -184,12 +184,12 @@ export const ShareModal: React.FC = () => {
               </div>
 
               {/* One-Tap Download Promo Card */}
-              <div className="pt-1 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="pt-2 border-t border-[#E2E8F0] dark:border-white/[0.08] space-y-2">
                 <button
                   type="button"
                   onClick={handleDownloadCard}
                   disabled={generatingCard}
-                  className="min-h-[46px] w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-60"
+                  className="min-h-[46px] w-full px-4 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#090D16] hover:bg-slate-100 dark:hover:bg-[#182032] text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60"
                 >
                   {downloadedCard ? (
                     <>

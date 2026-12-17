@@ -69,7 +69,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
           if (e.key === 'ArrowLeft') setPosition((p) => Math.max(4, p - 4));
           if (e.key === 'ArrowRight') setPosition((p) => Math.min(96, p + 4));
         }}
-        className="relative w-full h-64 sm:h-80 rounded-2xl overflow-hidden select-none touch-none bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 cursor-ew-resize"
+        className="relative w-full h-64 sm:h-80 rounded-2xl overflow-hidden select-none touch-none bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] cursor-ew-resize"
       >
         {/* Compressed (After) Full Background */}
         <img
