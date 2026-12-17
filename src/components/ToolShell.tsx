@@ -3,6 +3,7 @@ import { ArrowLeft, Share2, Sparkles } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useShare } from '../context/ShareContext';
 import { TOOLS_CATALOG, ToolId, getToolById, getToolByPath } from '../types/tools';
+import { SupportBannerCard } from './SupportBannerCard';
 import { ToolFaqCard } from './ToolFaqCard';
 
 interface ToolShellProps {
@@ -96,6 +97,8 @@ export const ToolShell: React.FC<ToolShellProps> = ({
       {children}
 
       {resolvedMeta && <ToolFaqCard tool={resolvedMeta} accentColor={accentColor} />}
+
+      <SupportBannerCard />
     </div>
   );
 };

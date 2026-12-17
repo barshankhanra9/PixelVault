@@ -10,10 +10,13 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { PwaUpdateToast } from './components/PwaUpdateToast';
 import { RecentFilesDrawer, RecentFilesView } from './components/RecentFilesView';
 import { ShareModal } from './components/ShareModal';
+import { SupportBannerCard } from './components/SupportBannerCard';
+import { SupportModal } from './components/SupportModal';
 import { ToolCard } from './components/ToolCard';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { RecentVaultProvider } from './context/RecentVaultContext';
 import { ShareProvider, useShare } from './context/ShareContext';
+import { SupportProvider } from './context/SupportContext';
 import { ExamPortalPreset } from './data/examPresets';
 import {
   HomeFilterId,
@@ -524,6 +527,9 @@ function PixelVaultShell() {
                     {t.hero.howPrivacyWorks}
                   </a>
                 </section>
+
+                {/* Support PixelVault Footer Banner Card */}
+                <SupportBannerCard />
               </motion.div>
             )}
           </AnimatePresence>
@@ -552,6 +558,7 @@ function PixelVaultShell() {
         <PwaUpdateToast />
         <OfflineIndicator />
         <ShareModal />
+        <SupportModal onShareClick={() => openShareForTool(activeTool)} />
       </div>
     </MotionConfig>
   );
@@ -562,7 +569,9 @@ export default function App() {
     <LanguageProvider>
       <RecentVaultProvider>
         <ShareProvider>
-          <PixelVaultShell />
+          <SupportProvider>
+            <PixelVaultShell />
+          </SupportProvider>
         </ShareProvider>
       </RecentVaultProvider>
     </LanguageProvider>

@@ -3,9 +3,11 @@ import { motion } from 'motion/react';
 import { Clock, Moon, Share2, ShieldCheck, Sun } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useRecentVault } from '../context/RecentVaultContext';
+import { useSupport } from '../context/SupportContext';
 import { AppLang } from '../i18n/translations';
 import { NavTab } from '../types/tools';
 import { PWAInstallButton } from './PWAInstallButton';
+import { WarmCoffeeIcon } from './WarmCoffeeIcon';
 
 interface HeaderProps {
   theme: 'dark' | 'light';
@@ -34,6 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { lang, setLang, t } = useLanguage();
   const { count: recentCount, openDrawer } = useRecentVault();
+  const { openSupportModal } = useSupport();
 
   const navItems: { id: NavTab; label: string; href: string }[] = [
     { id: 'all', label: t.nav.allTools, href: '/' },
@@ -184,6 +187,19 @@ export const Header: React.FC<HeaderProps> = ({
                 {recentCount}
               </span>
             )}
+          </button>
+
+          {/* Support Icon Button */}
+          <button
+            type="button"
+            onClick={openSupportModal}
+            aria-label="Support PixelVault"
+            title="Support PixelVault"
+            className="group relative inline-flex items-center justify-center rounded-full p-[1.25px] bg-gradient-to-br from-amber-400/85 via-rose-400/80 to-amber-500/85 hover:from-amber-400 hover:via-rose-400 hover:to-amber-400 shadow-xs hover:shadow-[0_0_16px_-3px_rgba(245,158,11,0.45)] transition-all duration-200 active:scale-[0.96] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
+            <span className="w-[36px] h-[36px] sm:w-[38px] sm:h-[38px] rounded-full bg-white/95 dark:bg-[#111623] group-hover:bg-amber-50/90 dark:group-hover:bg-[#182032] flex items-center justify-center transition-colors">
+              <WarmCoffeeIcon className="w-[20px] h-[20px] sm:w-[21px] sm:h-[21px] shrink-0" />
+            </span>
           </button>
 
           <div className="hidden lg:block">

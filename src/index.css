@@ -111,6 +111,90 @@ input[type="range"].pv-slider::-moz-range-thumb {
   pointer-events: none;
 }
 
+@keyframes pv-steam-ribbon {
+  0% {
+    opacity: 0;
+    transform: translateY(3px) translateX(-0.5px) scaleY(0.85);
+  }
+  35% {
+    opacity: 0.92;
+    transform: translateY(0px) translateX(0.6px) scaleY(1);
+  }
+  70% {
+    opacity: 0.65;
+    transform: translateY(-2.5px) translateX(-0.5px) scaleY(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4.5px) translateX(0.3px) scaleY(0.9);
+  }
+}
+
+@keyframes pv-coffee-glow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes pv-qr-border-sheen {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.012);
+  }
+}
+
+@keyframes pv-bracket-pulse {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.pv-steam-1 {
+  animation: pv-steam-ribbon 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+}
+
+.pv-steam-2 {
+  animation: pv-steam-ribbon 2.4s cubic-bezier(0.37, 0, 0.63, 1) 0.75s infinite;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+}
+
+.pv-steam-3 {
+  animation: pv-steam-ribbon 2.4s cubic-bezier(0.37, 0, 0.63, 1) 1.45s infinite;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+}
+
+.pv-coffee-glow {
+  animation: pv-coffee-glow 3s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.pv-qr-border-sheen {
+  animation: pv-qr-border-sheen 3.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.pv-bracket-pulse {
+  animation: pv-bracket-pulse 2.6s ease-in-out infinite;
+  will-change: opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
