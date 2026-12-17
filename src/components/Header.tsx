@@ -38,7 +38,6 @@ export const Header: React.FC<HeaderProps> = ({
   const navItems: { id: NavTab; label: string; href: string }[] = [
     { id: 'all', label: t.nav.allTools, href: '/' },
     { id: 'exam-presets', label: t.nav.examPresets, href: '/exam-presets' },
-    { id: 'recent', label: t.nav.recent, href: '/recent' },
     { id: 'privacy', label: t.nav.privacyInfo, href: '/privacy' },
   ];
 

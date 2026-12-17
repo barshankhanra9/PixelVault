@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   CreditCard,
   Crop,
+  Eraser,
+  EyeOff,
   FileArchive,
   FileImage,
   FilePlus2,
@@ -10,10 +12,13 @@ import {
   FolderArchive,
   GraduationCap,
   Images,
+  KeyRound,
   Layers,
+  PenTool,
   QrCode,
   ScanLine,
   ShieldCheck,
+  Stamp,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { ToolCategory, ToolId, ToolMeta } from '../types/tools';
@@ -53,6 +58,8 @@ function ToolIcon({ id }: { id: ToolId }) {
   switch (id) {
     case 'compressor':
       return <FileImage {...iconProps} />;
+    case 'bg-remover':
+      return <Eraser {...iconProps} />;
     case 'exam-kit':
       return <GraduationCap {...iconProps} />;
     case 'doc-scanner':
@@ -69,12 +76,20 @@ function ToolIcon({ id }: { id: ToolId }) {
       return <FileArchive {...iconProps} />;
     case 'pdf-to-images':
       return <Images {...iconProps} />;
+    case 'pdf-password':
+      return <KeyRound {...iconProps} />;
+    case 'sign-pdf':
+      return <PenTool {...iconProps} />;
+    case 'pdf-stamp':
+      return <Stamp {...iconProps} />;
     case 'qr-studio':
       return <QrCode {...iconProps} />;
     case 'social-cropper':
       return <Crop {...iconProps} />;
     case 'watermark-privacy':
       return <ShieldCheck {...iconProps} />;
+    case 'blur-redact':
+      return <EyeOff {...iconProps} />;
     case 'bulk-renamer':
       return <FolderArchive {...iconProps} />;
   }

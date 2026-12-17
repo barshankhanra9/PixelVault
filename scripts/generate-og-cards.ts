@@ -196,7 +196,7 @@ function main() {
     {
       filename: path.basename(HOME_SEO.ogImage),
       routePath: HOME_SEO.path,
-      categoryLabel: '13 OFFLINE UTILITIES',
+      categoryLabel: `${TOOLS_CATALOG.length} OFFLINE UTILITIES`,
       accentHex: '#10B981',
       title: HOME_SEO.ogTitle,
       subtitle: HOME_SEO.ogSubtitle,

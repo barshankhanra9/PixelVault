@@ -186,7 +186,7 @@ function generateStaticSeoRoutesPlugin(): Plugin {
       );
       fs.writeFileSync(rootHtmlPath, homeHtml, 'utf-8');
 
-      // Write dist/<tool>/index.html for all 12 tools
+      // Write dist/<tool>/index.html for all 18 tools
       for (const tool of TOOLS_CATALOG) {
         const slug = tool.path.replace(/^\/+|\/+$/g, '');
         if (!slug) continue;

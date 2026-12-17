@@ -1,5 +1,6 @@
 export type ToolId =
   | 'compressor'
+  | 'bg-remover'
   | 'exam-kit'
   | 'doc-scanner'
   | 'id-card-merger'
@@ -8,9 +9,13 @@ export type ToolId =
   | 'organize-pdf'
   | 'pdf-compressor'
   | 'pdf-to-images'
+  | 'pdf-password'
+  | 'sign-pdf'
+  | 'pdf-stamp'
   | 'qr-studio'
   | 'social-cropper'
   | 'watermark-privacy'
+  | 'blur-redact'
   | 'bulk-renamer';
 
 export type NavTab = 'all' | 'exam-presets' | 'recent' | 'privacy';
@@ -51,14 +56,14 @@ export const SITE_URL = 'https://pixelvault.barshankhanra9.workers.dev';
 
 export const HOME_SEO = {
   path: '/',
-  title: 'PixelVault — 13 Offline Image, Exam & PDF Tools',
+  title: 'PixelVault — 18 Offline Image, Exam & PDF Tools',
   description:
-    '100% client-side image compressor, SSC/UPSC exam photo resizer, document scanner, ID card merger, batch file renamer, PDF organizer, and QR studio with zero server uploads.',
-  ogTitle: '13 Offline Image, Exam & PDF Utilities',
-  ogSubtitle: 'Exact KB compression, SSC/UPSC exam kit, batch ZIP renamer & PDF tools right in your browser.',
+    '100% client-side AI background remover, image compressor, SSC/UPSC exam photo resizer, PDF unlock/protect, sign & self-attest PDF, watermark, and Aadhaar redactor with zero uploads.',
+  ogTitle: '18 Offline Image, Exam & PDF Utilities',
+  ogSubtitle: 'AI background remover, exact KB compressor, SSC/UPSC exam kit & full offline PDF suite.',
   ogImage: '/og/og-home.png',
   shareMessage:
-    'Compress photos to exact KB, scan docs, merge ID cards, batch rename ZIPs & edit PDFs free on PixelVault — 100% offline & private!',
+    'Remove backgrounds with AI, compress photos to exact KB, unlock/sign PDFs & mask Aadhaar cards free on PixelVault — 100% offline & private!',
 };
 
 export const EXAM_PRESETS_SEO = {
@@ -126,6 +131,60 @@ export const TOOLS_CATALOG: ToolMeta[] = [
         question: 'Can I compress multiple images at once on a budget Android phone?',
         answer:
           'Yes. Images are queued sequentially one by one and temporary Blob URLs are revoked immediately to prevent memory crashes.',
+      },
+    ],
+  },
+  {
+    id: 'bg-remover',
+    path: '/bg-remover',
+    title: 'AI Background Remover',
+    shortTitle: 'BG Remover',
+    description:
+      'Studio-quality client-side AI cutout with smooth 0–4px edge feathering, transparent PNG, or White/Sky Blue backdrops.',
+    category: 'image',
+    categoryLabel: 'IMAGE & CREATOR',
+    metaLabel: 'AI Cutout · Edge Feather',
+    badge: 'NEW',
+    tab: 'all',
+    filterGroups: ['popular', 'exam', 'image-qr'],
+    searchKeywords: [
+      'remove background',
+      'bg remover',
+      'background remover',
+      'transparent png',
+      'cutout',
+      'passport white background',
+      'ai',
+      'feather',
+    ],
+    seoTitle: 'Offline AI Background Remover & Edge Feathering — PixelVault',
+    seoDescription:
+      'Remove photo backgrounds 100% locally in your browser with client-side AI segmentation, smooth 0–4px alpha edge feathering, and Transparent PNG or White/Blue passport backdrops.',
+    ogTitle: 'AI Background Remover',
+    ogSubtitle: 'Client-side AI cutout with smooth edge feathering and Transparent, White, or Custom backdrops.',
+    ogImage: '/og/og-bg-remover.png',
+    shareMessage:
+      'Remove photo backgrounds with smooth AI edge feathering (Transparent PNG or Passport White) free & offline on PixelVault!',
+    howToSteps: [
+      'Upload a portrait, product photo, or tap Try Sample Portrait.',
+      'Click Remove Background to run local AI segmentation with live 0%–100% progress.',
+      'Tune the 0–4px Edge Softness / Feather slider, choose Transparent or White/Blue/Custom backdrop, and export.',
+    ],
+    faqs: [
+      {
+        question: 'Does the AI Background Remover upload my photos to a cloud server?',
+        answer:
+          'No. The neural segmentation model downloads once into your browser cache and processes every pixel locally on your CPU/WebGPU with zero image uploads.',
+      },
+      {
+        question: 'How does Edge Softness / Feather prevent harsh cutout edges?',
+        answer:
+          'PixelVault applies a smooth alpha-channel feathering and anti-aliasing kernel (adjustable from 0px to 4px) plus edge halo decontamination so hair, glasses, and shoulders blend naturally.',
+      },
+      {
+        question: 'Can I make a Pure White (#FFFFFF) passport photo background?',
+        answer:
+          'Yes. After AI segmentation completes, select Pure White (#FFFFFF - Passport/Exam) or Light Sky Blue (#DCEBFF) and download instantly as PNG or JPG.',
       },
     ],
   },
@@ -448,6 +507,150 @@ export const TOOLS_CATALOG: ToolMeta[] = [
     ],
   },
   {
+    id: 'pdf-password',
+    path: '/pdf-password',
+    title: 'Unlock & Protect PDF',
+    shortTitle: 'Unlock / Protect PDF',
+    description:
+      'Unlock e-Aadhaar, PAN & bank statement PDFs locally or encrypt any PDF with a strong password.',
+    category: 'pdf',
+    categoryLabel: 'PDF SECURITY',
+    metaLabel: 'Unlock · AES Encrypt',
+    badge: 'NEW',
+    tab: 'pdf',
+    filterGroups: ['popular', 'pdf', 'exam'],
+    searchKeywords: [
+      'unlock pdf',
+      'remove pdf password',
+      'protect pdf',
+      'encrypt pdf',
+      'aadhaar pdf password',
+      'e-aadhaar',
+      'pan pdf',
+      'bank statement',
+    ],
+    seoTitle: 'Unlock & Password Protect PDF Offline (e-Aadhaar, PAN) — PixelVault',
+    seoDescription:
+      'Remove passwords from e-Aadhaar, PAN, and bank statement PDFs or encrypt PDFs with AES-256 passwords 100% locally in your browser with zero uploads.',
+    ogTitle: 'Unlock & Protect PDF',
+    ogSubtitle: 'Remove e-Aadhaar/bank PDF passwords locally or lock any PDF with AES-256 encryption.',
+    ogImage: '/og/og-pdf-password.png',
+    shareMessage:
+      'Unlock e-Aadhaar/bank PDFs or password-protect sensitive PDFs 100% offline in your browser on PixelVault!',
+    howToSteps: [
+      'Choose Unlock PDF to remove a password, or Protect PDF to add password encryption.',
+      'Select your PDF and enter the document password locally in your browser.',
+      'Click Unlock PDF or Protect PDF to process offline and download your unlocked or encrypted file.',
+    ],
+    faqs: [
+      {
+        question: 'Is it safe to unlock my e-Aadhaar or bank statement PDF here?',
+        answer:
+          'Yes. Both the PDF file and the password you type stay strictly inside your browser RAM and never touch any network or server.',
+      },
+      {
+        question: 'What is the password format for Indian e-Aadhaar PDFs?',
+        answer:
+          'UIDAI e-Aadhaar passwords are 8 characters: the first 4 letters of your name in CAPITAL letters followed by your 4-digit birth year (e.g., RAVI1998).',
+      },
+    ],
+  },
+  {
+    id: 'sign-pdf',
+    path: '/sign-pdf',
+    title: 'Sign, Fill & Self-Attest PDF',
+    shortTitle: 'Sign & Self-Attest',
+    description:
+      'Draw or upload a signature, generate a 1-tap Self-Attested ink stamp with date, and place on any PDF.',
+    category: 'pdf',
+    categoryLabel: 'PDF SIGN & STAMP',
+    metaLabel: 'Draw Sign · Self-Attest',
+    badge: 'NEW',
+    tab: 'pdf',
+    filterGroups: ['popular', 'pdf', 'exam'],
+    searchKeywords: [
+      'sign pdf',
+      'self attested',
+      'self-attested stamp',
+      'signature pdf',
+      'fill pdf',
+      'aadhaar self attest',
+      'esigner',
+    ],
+    seoTitle: 'Sign PDF & One-Tap Self-Attested Stamp Generator — PixelVault',
+    seoDescription:
+      'Draw smooth signatures, upload signature photos, or create an instant Indian Self-Attested ink stamp with today’s date and drag/resize onto any PDF page offline.',
+    ogTitle: 'Sign, Fill & Self-Attest PDF',
+    ogSubtitle: 'Draw/upload signatures or generate a crisp Self-Attested ink stamp with date on any PDF.',
+    ogImage: '/og/og-sign-pdf.png',
+    shareMessage:
+      'Sign PDFs or stamp "Self-Attested" with your signature & date in 1 tap — 100% offline on PixelVault!',
+    howToSteps: [
+      'Upload a PDF or document image, then draw a smooth signature or upload a signature photo.',
+      'Optionally tap Self-Attested Stamp to generate a crisp blue/black ink stamp with today’s date.',
+      'Drag and resize your stamp onto any page and click Save Signed Document.',
+    ],
+    faqs: [
+      {
+        question: 'How does the One-Tap Self-Attested Stamp work?',
+        answer:
+          'PixelVault combines a crisp blue or black ink stamp border, "SELF-ATTESTED" header, your drawn or uploaded signature, and today’s date into a sharp transparent overlay ready for government and bank photocopies.',
+      },
+      {
+        question: 'Can I sign multi-page PDFs without losing text sharpness?',
+        answer:
+          'Yes. Signatures are embedded onto exact PDF page coordinates via pdf-lib, keeping the original PDF text and vector graphics untouched.',
+      },
+    ],
+  },
+  {
+    id: 'pdf-stamp',
+    path: '/pdf-stamp',
+    title: 'PDF Watermark & Page Numbering',
+    shortTitle: 'Watermark & Numbers',
+    description:
+      'Add Page 1 of N numbering and semi-transparent text watermarks across all PDF pages via pdf-lib.',
+    category: 'pdf',
+    categoryLabel: 'PDF SUITE',
+    metaLabel: 'Page Numbers · Watermark',
+    badge: 'NEW',
+    tab: 'pdf',
+    filterGroups: ['pdf'],
+    searchKeywords: [
+      'pdf watermark',
+      'page numbers pdf',
+      'number pdf pages',
+      'confidential watermark',
+      'draft stamp',
+      'pdf stamp',
+    ],
+    seoTitle: 'PDF Watermark & Page Numbering Tool Offline — PixelVault',
+    seoDescription:
+      'Add customizable page numbers (Page 1 of 10) and semi-transparent text watermarks (CONFIDENTIAL, DRAFT) across every page of a PDF locally using pdf-lib.',
+    ogTitle: 'PDF Watermark & Page Numbers',
+    ogSubtitle: 'Stamp vector page numbering and semi-transparent watermarks across every PDF page.',
+    ogImage: '/og/og-pdf-stamp.png',
+    shareMessage:
+      'Add crisp page numbers (Page 1 of 10) and CONFIDENTIAL/DRAFT watermarks to PDFs offline on PixelVault!',
+    howToSteps: [
+      'Upload a multi-page PDF or tap Try Sample PDF to preview your first page.',
+      'Configure Page Numbering (format & corner) and/or Text Watermark (angle, opacity, color).',
+      'Click Apply Watermark & Numbers to stamp every vector page cleanly and download.',
+    ],
+    faqs: [
+      {
+        question: 'Does adding page numbers or watermarks convert PDF pages into blurry images?',
+        answer:
+          'No. PixelVault uses pdf-lib to draw native vector text directly onto each PDF page, keeping existing text selectable and crystal sharp.',
+      },
+      {
+        question: 'Can I skip numbering the cover page (Page 1)?',
+        answer:
+          'Yes. Toggle Skip First Page (Cover) and numbering automatically starts from Page 2.',
+      },
+    ],
+  },
+  {
     id: 'qr-studio',
     path: '/qr-studio',
     title: 'QR Code Studio',
@@ -561,6 +764,56 @@ export const TOOLS_CATALOG: ToolMeta[] = [
         question: 'Can I watermark Aadhaar, PAN, or KYC copies safely?',
         answer:
           'Yes. Because nothing is ever uploaded to any server, you can safely stamp tiled or corner text like "FOR KYC VERIFICATION ONLY" across sensitive documents offline.',
+      },
+    ],
+  },
+  {
+    id: 'blur-redact',
+    path: '/blur-redact',
+    title: 'Privacy Redactor & Aadhaar Masker',
+    shortTitle: 'Redact & Mask',
+    description:
+      'Drag-to-draw Gaussian Blur, Pixelate, or Solid Black Bar boxes—plus 1-tap Aadhaar 8-digit mask.',
+    category: 'image',
+    categoryLabel: 'PRIVACY REDACTOR',
+    metaLabel: 'Blur · Pixelate · Aadhaar',
+    badge: 'NEW',
+    tab: 'all',
+    filterGroups: ['popular', 'exam', 'image-qr'],
+    searchKeywords: [
+      'redact',
+      'blur',
+      'pixelate',
+      'censor',
+      'mask aadhaar',
+      'aadhaar mask',
+      'black bar',
+      'hide number',
+      'privacy',
+    ],
+    seoTitle: 'Offline Privacy Redactor, Blur & Aadhaar Number Masker — PixelVault',
+    seoDescription:
+      'Blur, pixelate, or permanently black-bar sensitive numbers, faces, or the first 8 digits of Aadhaar on images and PDFs locally in your browser.',
+    ogTitle: 'Privacy Redactor & Aadhaar Masker',
+    ogSubtitle: 'Drag-to-draw Gaussian Blur, Pixelate, or Solid Black Bars + 1-tap Aadhaar 8-digit mask.',
+    ogImage: '/og/og-blur-redact.png',
+    shareMessage:
+      'Mask Aadhaar digits, blur faces & permanently redact sensitive documents 100% offline on PixelVault!',
+    howToSteps: [
+      'Upload an ID card photo or PDF page, or tap Try Sample ID Card.',
+      'Drag on the canvas to draw Blur, Pixelate, or Black Bar boxes—or tap Mask First 8 Digits of Aadhaar.',
+      'Click Apply Redaction & Export to permanently bake redactions into a clean PNG, JPG, or PDF.',
+    ],
+    faqs: [
+      {
+        question: 'Can someone undo or reveal a blurred or black-barred area after export?',
+        answer:
+          'No. PixelVault permanently overwrites the underlying pixels on the exported raster canvas or flattened PDF page so masked numbers or faces cannot be recovered.',
+      },
+      {
+        question: 'Why mask the first 8 digits of an Aadhaar card?',
+        answer:
+          'UIDAI recommends sharing Masked Aadhaar (hiding the first 8 digits while keeping only the last 4 digits visible) for KYC and hotel/travel verification.',
       },
     ],
   },

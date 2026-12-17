@@ -26,6 +26,7 @@ import {
 import { applyRouteSeo } from './utils/seo';
 
 const SmartCompressorTool = lazy(() => import('./tools/SmartCompressorTool'));
+const BgRemoverTool = lazy(() => import('./tools/BgRemoverTool'));
 const ExamKitTool = lazy(() => import('./tools/ExamKitTool'));
 const DocScannerTool = lazy(() => import('./tools/DocScannerTool'));
 const IdCardMergerTool = lazy(() => import('./tools/IdCardMergerTool'));
@@ -34,9 +35,13 @@ const MergeSplitPdfTool = lazy(() => import('./tools/MergeSplitPdfTool'));
 const OrganizePdfTool = lazy(() => import('./tools/OrganizePdfTool'));
 const PdfCompressorTool = lazy(() => import('./tools/PdfCompressorTool'));
 const PdfToImagesTool = lazy(() => import('./tools/PdfToImagesTool'));
+const PdfPasswordTool = lazy(() => import('./tools/PdfPasswordTool'));
+const SignPdfTool = lazy(() => import('./tools/SignPdfTool'));
+const PdfStampTool = lazy(() => import('./tools/PdfStampTool'));
 const QrStudioTool = lazy(() => import('./tools/QrStudioTool'));
 const SocialCropperTool = lazy(() => import('./tools/SocialCropperTool'));
 const WatermarkPrivacyTool = lazy(() => import('./tools/WatermarkPrivacyTool'));
+const BlurRedactTool = lazy(() => import('./tools/BlurRedactTool'));
 const BulkRenamerTool = lazy(() => import('./tools/BulkRenamerTool'));
 
 function ToolLoadingFallback() {
@@ -277,6 +282,9 @@ function PixelVaultShell() {
                   {activeTool === 'compressor' && (
                     <SmartCompressorTool onBack={handleBackFromTool} />
                   )}
+                  {activeTool === 'bg-remover' && (
+                    <BgRemoverTool onBack={handleBackFromTool} />
+                  )}
                   {activeTool === 'exam-kit' && (
                     <ExamKitTool
                       onBack={handleBackFromTool}
@@ -317,12 +325,20 @@ function PixelVaultShell() {
                   {activeTool === 'pdf-to-images' && (
                     <PdfToImagesTool onBack={handleBackFromTool} />
                   )}
+                  {activeTool === 'pdf-password' && (
+                    <PdfPasswordTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'sign-pdf' && <SignPdfTool onBack={handleBackFromTool} />}
+                  {activeTool === 'pdf-stamp' && <PdfStampTool onBack={handleBackFromTool} />}
                   {activeTool === 'qr-studio' && <QrStudioTool onBack={handleBackFromTool} />}
                   {activeTool === 'social-cropper' && (
                     <SocialCropperTool onBack={handleBackFromTool} />
                   )}
                   {activeTool === 'watermark-privacy' && (
                     <WatermarkPrivacyTool onBack={handleBackFromTool} />
+                  )}
+                  {activeTool === 'blur-redact' && (
+                    <BlurRedactTool onBack={handleBackFromTool} />
                   )}
                   {activeTool === 'bulk-renamer' && (
                     <BulkRenamerTool onBack={handleBackFromTool} />

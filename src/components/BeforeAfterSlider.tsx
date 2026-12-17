@@ -9,6 +9,11 @@ interface BeforeAfterSliderProps {
   compressedBytes: number;
   width?: number;
   height?: number;
+  beforeLabel?: string;
+  afterLabel?: string;
+  checkerboardAfter?: boolean;
+  afterBgColor?: string;
+  hintText?: string;
 }
 
 export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
@@ -18,6 +23,11 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   compressedBytes,
   width,
   height,
+  beforeLabel = 'Original',
+  afterLabel = 'Compressed',
+  checkerboardAfter = false,
+  afterBgColor,
+  hintText = 'Drag slider left or right to inspect compression sharpness',
 }) => {
   const [position, setPosition] = useState(50);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -51,6 +61,18 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
     }
   };
 
+  const checkerboardStyle: React.CSSProperties | undefined = checkerboardAfter
+    ? {
+        backgroundColor: '#f1f5f9',
+        backgroundImage:
+          'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+        backgroundSize: '20px 20px',
+        backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
+      }
+    : afterBgColor
+    ? { backgroundColor: afterBgColor }
+    : undefined;
+
   return (
     <div className="space-y-2">
       <div
@@ -61,7 +83,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
         onPointerCancel={handlePointerUp}
         role="slider"
         tabIndex={0}
-        aria-label="Before and after compression comparison slider"
+        aria-label="Before and after comparison slider"
         aria-valuemin={4}
         aria-valuemax={96}
         aria-valuenow={Math.round(position)}
@@ -71,17 +93,19 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
         }}
         className="relative w-full h-64 sm:h-80 rounded-2xl overflow-hidden select-none touch-none bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-white/[0.08] cursor-ew-resize"
       >
-        {/* Compressed (After) Full Background */}
-        <img
-          src={compressedUrl}
-          alt="Compressed result"
-          draggable={false}
-          className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-        />
+        {/* After Full Background */}
+        <div className="absolute inset-0" style={checkerboardStyle}>
+          <img
+            src={compressedUrl}
+            alt="Processed result"
+            draggable={false}
+            className="w-full h-full object-contain pointer-events-none"
+          />
+        </div>
 
         {/* Original (Before) Clipped Layer */}
         <div
-          className="absolute inset-0 overflow-hidden pointer-events-none"
+          className="absolute inset-0 overflow-hidden pointer-events-none bg-[#F8FAFC] dark:bg-[#090D16]"
           style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
         >
           <img
@@ -94,10 +118,10 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
 
         {/* Labels */}
         <div className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-900/80 text-white text-[11px] font-mono tabular-nums backdrop-blur-sm pointer-events-none">
-          Original · {formatBytes(originalBytes)}
+          {beforeLabel} · {formatBytes(originalBytes)}
         </div>
         <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-emerald-600/90 text-white text-[11px] font-mono tabular-nums backdrop-blur-sm pointer-events-none">
-          Compressed · {formatBytes(compressedBytes)}
+          {afterLabel} · {formatBytes(compressedBytes)}
         </div>
 
         {/* Vertical Divider & Drag Handle */}
@@ -112,7 +136,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
       </div>
 
       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-        <span>Drag slider left or right to inspect compression sharpness</span>
+        <span>{hintText}</span>
         {width && height && (
           <span className="font-mono tabular-nums">
             {width} × {height} px

@@ -186,7 +186,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
       trustStrip:
         'Files never leave your browser memory. Every tool runs sequentially offline with manual processing confirmation.',
       howPrivacyWorks: 'How privacy works →',
-      footerText: 'PixelVault · 13 Tools · 100% Client-Side Processing',
+      footerText: 'PixelVault · 18 Tools · 100% Client-Side Processing',
     },
     filters: {
       all: 'All',
@@ -205,6 +205,13 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         description:
           'Shrink JPG, PNG & WebP by quality slider or exact KB/MB target with split comparison and bulk ZIP.',
         metaLabel: 'Exact KB · Bulk ZIP',
+      },
+      'bg-remover': {
+        title: 'AI Background Remover',
+        shortTitle: 'BG Remover',
+        description:
+          'Studio-quality client-side AI cutout with smooth 0–4px edge feathering, transparent PNG, or White/Sky Blue backdrops.',
+        metaLabel: 'AI Cutout · Edge Feather',
       },
       'exam-kit': {
         title: 'Indian Exam Photo & Signature Kit',
@@ -262,6 +269,27 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
           'Convert every page of a PDF into sharp JPG or PNG images with 1-click Download All (.ZIP).',
         metaLabel: 'JPG / PNG · Bulk ZIP',
       },
+      'pdf-password': {
+        title: 'Unlock & Protect PDF',
+        shortTitle: 'Unlock / Protect PDF',
+        description:
+          'Unlock e-Aadhaar, PAN & bank statement PDFs locally or encrypt any PDF with a strong password.',
+        metaLabel: 'Unlock · AES Encrypt',
+      },
+      'sign-pdf': {
+        title: 'Sign, Fill & Self-Attest PDF',
+        shortTitle: 'Sign & Self-Attest',
+        description:
+          'Draw or upload a signature, generate a 1-tap Self-Attested ink stamp with date, and place on any PDF.',
+        metaLabel: 'Draw Sign · Self-Attest',
+      },
+      'pdf-stamp': {
+        title: 'PDF Watermark & Page Numbering',
+        shortTitle: 'Watermark & Numbers',
+        description:
+          'Add Page 1 of N numbering and semi-transparent text watermarks across all PDF pages via pdf-lib.',
+        metaLabel: 'Page Numbers · Watermark',
+      },
       'qr-studio': {
         title: 'QR Code Studio',
         shortTitle: 'QR Studio',
@@ -282,6 +310,13 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         description:
           'Stamp custom text watermarks across multiple photos and strip hidden EXIF/GPS camera metadata.',
         metaLabel: 'Watermark · Strip EXIF',
+      },
+      'blur-redact': {
+        title: 'Privacy Redactor & Aadhaar Masker',
+        shortTitle: 'Redact & Mask',
+        description:
+          'Drag-to-draw Gaussian Blur, Pixelate, or Solid Black Bar boxes—plus 1-tap Aadhaar 8-digit mask.',
+        metaLabel: 'Blur · Pixelate · Aadhaar',
       },
       'bulk-renamer': {
         title: 'Batch File Renamer & ZIP Organizer',
@@ -394,7 +429,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         'PixelVault was built for sensitive personal documents like exam applications, identity cards, and private PDFs. Every byte is processed inside your browser sandbox.',
       verifyTitle: 'Verify Offline Mode Yourself',
       verifyBody:
-        'Turn on Airplane Mode or disconnect Wi-Fi — all thirteen tools continue running at full speed.',
+        'Turn on Airplane Mode or disconnect Wi-Fi — all eighteen tools continue running at full speed.',
       verifyMetric: '0 network uploads',
     },
     pwaToast: {
@@ -432,7 +467,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
       trustStrip:
         'आपकी फ़ाइलें ब्राउज़र से बाहर नहीं जातीं। हर टूल पूरी तरह ऑफ़लाइन और सुरक्षित चलता है।',
       howPrivacyWorks: 'गोपनीयता कैसे काम करती है →',
-      footerText: 'PixelVault · 13 टूल · 100% ब्राउज़र प्रोसेसिंग',
+      footerText: 'PixelVault · 18 टूल · 100% ब्राउज़र प्रोसेसिंग',
     },
     filters: {
       all: 'सभी',
@@ -451,6 +486,13 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         description:
           'सटीक KB/MB लक्ष्य या क्वालिटी स्लाइडर से JPG, PNG और WebP का आकार घटाएं और ZIP डाउनलोड करें।',
         metaLabel: 'सटीक KB · बल्क ZIP',
+      },
+      'bg-remover': {
+        title: 'AI बैकग्राउंड रिमूवर',
+        shortTitle: 'BG रिमूवर',
+        description:
+          'स्मूथ 0–4px एज फेदरिंग, ट्रांसपेरेंट PNG या पासपोर्ट सफ़ेद/नीले बैकग्राउंड के साथ ऑफ़लाइन AI कटआउट।',
+        metaLabel: 'AI कटआउट · एज फेदर',
       },
       'exam-kit': {
         title: 'परीक्षा फ़ोटो और हस्ताक्षर किट',
@@ -508,6 +550,27 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
           'PDF के हर पेज को साफ़ JPG या PNG इमेज में बदलें और एक क्लिक में .ZIP डाउनलोड करें।',
         metaLabel: 'JPG / PNG · बल्क ZIP',
       },
+      'pdf-password': {
+        title: 'PDF अनलॉक और प्रोटेक्ट',
+        shortTitle: 'अनलॉक / लॉक PDF',
+        description:
+          'ई-आधार, पैन व बैंक स्टेटमेंट PDF अनलॉक करें या किसी भी PDF को मजबूत पासवर्ड से लॉक करें।',
+        metaLabel: 'अनलॉक · AES लॉक',
+      },
+      'sign-pdf': {
+        title: 'साइन, फ़िल और सेल्फ़-अटेस्ट PDF',
+        shortTitle: 'साइन और सेल्फ़-अटेस्ट',
+        description:
+          'हस्ताक्षर बनाएं या अपलोड करें, तारीख के साथ 1-टैप सेल्फ़-अटेस्टेड स्टैम्प PDF पर लगाएं।',
+        metaLabel: 'हस्ताक्षर · सेल्फ़-अटेस्ट',
+      },
+      'pdf-stamp': {
+        title: 'PDF वॉटरमार्क और पेज नंबरिंग',
+        shortTitle: 'वॉटरमार्क और नंबर',
+        description:
+          'pdf-lib से PDF के सभी पेजों पर पेज नंबर (Page 1 of 10) और पारदर्शी टेक्स्ट वॉटरमार्क जोड़ें।',
+        metaLabel: 'पेज नंबर · वॉटरमार्क',
+      },
       'qr-studio': {
         title: 'QR कोड स्टूडियो',
         shortTitle: 'QR स्टूडियो',
@@ -528,6 +591,13 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         description:
           'फ़ोटो पर कस्टम वॉटरमार्क लगाएं और छिपा हुआ GPS/कैमरा EXIF डेटा हटाएं।',
         metaLabel: 'वॉटरमार्क · EXIF हटाएं',
+      },
+      'blur-redact': {
+        title: 'प्राइवेसी रिडैक्टर और आधार मास्कर',
+        shortTitle: 'ब्लर और मास्क',
+        description:
+          'संवेदनशील नंबर या चेहरे छिपाने के लिए गॉसियन ब्लर, पिक्सलेट, काला बार या आधार 8-अंक मास्क लगाएं।',
+        metaLabel: 'ब्लर · पिक्सलेट · आधार',
       },
       'bulk-renamer': {
         title: 'बैच फ़ाइल रीनेमर और ZIP टूल',
@@ -640,7 +710,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         'PixelVault संवेदनशील दस्तावेज़ों जैसे परीक्षा फ़ॉर्म, पहचान पत्र और निजी PDF के लिए बनाया गया है। सारा काम आपके ब्राउज़र में होता है।',
       verifyTitle: 'ऑफ़लाइन मोड स्वयं जांचें',
       verifyBody:
-        'एयरप्लेन मोड चालू करें या वाई-फ़ाई बंद करें — सभी 13 टूल पूरी गति से चलते रहेंगे।',
+        'एयरप्लेन मोड चालू करें या वाई-फ़ाई बंद करें — सभी 18 टूल पूरी गति से चलते रहेंगे।',
       verifyMetric: '0 नेटवर्क अपलोड',
     },
     pwaToast: {
@@ -678,7 +748,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
       trustStrip:
         'আপনার ফাইল কখনো ব্রাউজারের বাইরে যায় না। প্রতিটি টুল সম্পূর্ণ অফলাইনে নিরাপদে কাজ করে।',
       howPrivacyWorks: 'গোপনীয়তা কীভাবে কাজ করে →',
-      footerText: 'PixelVault · ১৩টি টুল · ১০০% ব্রাউজার প্রসেসিং',
+      footerText: 'PixelVault · ১৮টি টুল · ১০০% ব্রাউজার প্রসেসিং',
     },
     filters: {
       all: 'সবগুলো',
@@ -697,6 +767,13 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         description:
           'সঠিক KB/MB লক্ষ্য বা কোয়ালিটি স্লাইডারে JPG, PNG ও WebP ছোট করুন এবং একসাথে ZIP ডাউনলোড করুন।',
         metaLabel: 'সঠিক KB · বাল্ক ZIP',
+      },
+      'bg-remover': {
+        title: 'AI ব্যাকগ্রাউন্ড রিমুভার',
+        shortTitle: 'BG রিমুভার',
+        description:
+          'মসৃণ ০–৪px এজ ফেদারিং, স্বচ্ছ PNG বা সাদা/নীল পাসপোর্ট ব্যাকগ্রাউন্ড সহ অফলাইন AI কাটআউট।',
+        metaLabel: 'AI কাটআউট · এজ ফেদার',
       },
       'exam-kit': {
         title: 'পরীক্ষার ছবি ও স্বাক্ষর কিট',
@@ -754,6 +831,27 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
           'PDF-এর প্রতিটি পেজ ঝকঝকে JPG বা PNG ছবিতে রূপান্তর করুন ও .ZIP ডাউনলোড করুন।',
         metaLabel: 'JPG / PNG · বাল্ক ZIP',
       },
+      'pdf-password': {
+        title: 'PDF আনলক ও প্রোটেক্ট',
+        shortTitle: 'আনলক / লক PDF',
+        description:
+          'ই-আধার, প্যান ও ব্যাংক স্টেটমেন্ট PDF আনলক করুন বা পাসওয়ার্ড দিয়ে নিরাপদে লক করুন।',
+        metaLabel: 'আনলক · AES লক',
+      },
+      'sign-pdf': {
+        title: 'সাইন, ফিল ও সেল্ফ-অ্যাটেস্ট PDF',
+        shortTitle: 'সাইন ও সেল্ফ-অ্যাটেস্ট',
+        description:
+          'স্বাক্ষর আঁকুন বা আপলোড করুন, তারিখসহ ১-ট্যাপ সেল্ফ-অ্যাটেস্টেড স্ট্যাম্প PDF পেজে বসান।',
+        metaLabel: 'স্বাক্ষর · সেল্ফ-অ্যাটেস্ট',
+      },
+      'pdf-stamp': {
+        title: 'PDF ওয়াটারমার্ক ও পেজ নম্বর',
+        shortTitle: 'ওয়াটারমার্ক ও নম্বর',
+        description:
+          'pdf-lib দিয়ে PDF-এর সব পেজে পেজ নম্বর (Page 1 of 10) এবং হালকা টেক্সট ওয়াটারমার্ক যোগ করুন।',
+        metaLabel: 'পেজ নম্বর · ওয়াটারমার্ক',
+      },
       'qr-studio': {
         title: 'QR কোড স্টুডিও',
         shortTitle: 'QR স্টুডিও',
@@ -774,6 +872,13 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         description:
           'একাধিক ছবিতে কাস্টম ওয়াটারমার্ক দিন এবং গোপন GPS/ক্যামেরা EXIF ডেটা মুছে ফেলুন।',
         metaLabel: 'ওয়াটারমার্ক · EXIF মুছুন',
+      },
+      'blur-redact': {
+        title: 'প্রাইভেসি রিড্যাক্টর ও আধার মাস্কার',
+        shortTitle: 'ব্লার ও মাস্ক',
+        description:
+          'গোপন নম্বর বা মুখ ঢাকতে গাউসিয়ান ব্লার, পিক্সেলেট, কালো বার বা আধার ৮-অঙ্ক মাস্ক বসান।',
+        metaLabel: 'ব্লার · পিক্সেলেট · আধার',
       },
       'bulk-renamer': {
         title: 'ব্যাচ ফাইল রিনেমার ও ZIP টুল',
@@ -886,7 +991,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationDict> = {
         'পরীক্ষার ফর্ম, পরিচয়পত্র ও ব্যক্তিগত PDF-এর মতো সংবেদনশীল ডকুমেন্টের জন্য PixelVault তৈরি। প্রতিটি কাজ আপনার ব্রাউজারেই সম্পন্ন হয়।',
       verifyTitle: 'নিজেই অফলাইন মোড যাচাই করুন',
       verifyBody:
-        'এয়ারপ্লেন মোড চালু করুন বা ওয়াই-ফাই বন্ধ করুন — ১৩টি টুলই সম্পূর্ণ গতিতে চলবে।',
+        'এয়ারপ্লেন মোড চালু করুন বা ওয়াই-ফাই বন্ধ করুন — ১৮টি টুলই সম্পূর্ণ গতিতে চলবে।',
       verifyMetric: '০ নেটওয়ার্ক আপলোড',
     },
     pwaToast: {
